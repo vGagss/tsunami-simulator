@@ -215,3 +215,14 @@
         font-size: 10px;
     }
 }
+
+/* Compact live impact dashboard above scientific measurements. */
+.damage-dashboard { margin: 0 0 14px; padding: 10px; border: 1px solid #ffffff30; border-radius: 6px; }
+.damage-dashboard summary { font-weight: 700; cursor: pointer; font-size: 14px; }
+.damage-dashboard p { font-size: 11px; color: #a9c5d5; line-height: 1.5; margin: 8px 0; }
+.damage-total { display:flex; justify-content:space-between; align-items:center; font-size:12px; }
+.damage-total strong { font-size:24px; color:#ffb39b; }
+.damage-dashboard table { width:100%; border-collapse:collapse; font-size:11px; }
+.damage-dashboard th,.damage-dashboard td { padding:7px 3px; border-bottom:1px solid #ffffff20; text-align:right; }
+.damage-dashboard th:first-child { text-align:left; }
+.damage-dashboard td { font-variant-numeric:tabular-nums; }

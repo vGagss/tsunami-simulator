@@ -23,13 +23,14 @@ export function createTsunamiSolver(
     // 1. NUMERICAL GRID
     // ========================================
 
-    const nx = 401;
-    const nz = 401;
+    const nx = config.world.solverCells ?? 401;
+    const nz = nx;
     const count = nx * nz;
 
     const width = config.world.width * 1000;
     const length = config.world.length * 1000;
 
+    const centerX=(config.world.centerX??0)*1000, centerZ=(config.world.centerZ??0)*1000;
     const dx = width / nx;
     const dz = length / nz;
 
@@ -58,6 +59,7 @@ export function createTsunamiSolver(
     // Rendering and measurement arrays.
 
     const surface = new Float64Array(count);
+    const initialSurface = new Float64Array(count);
     const depth = new Float64Array(count);
 
     const wet = new Uint8Array(count);
@@ -91,11 +93,11 @@ export function createTsunamiSolver(
     }
 
     function worldX(x) {
-        return -width / 2 + (x + 0.5) * dx;
+        return centerX - width / 2 + (x + 0.5) * dx;
     }
 
     function worldZ(z) {
-        return -length / 2 + (z + 0.5) * dz;
+        return centerZ - length / 2 + (z + 0.5) * dz;
     }
 
     // ========================================
@@ -113,11 +115,14 @@ export function createTsunamiSolver(
 
             bed[i] = terrain.elevation(wx, wz);
 
-            depth[i] = Math.max(0, -bed[i]);
+            // Preserve pre-excavation ocean water volume. Dry crater cells
+            // receive water only through flux from neighboring wet cells.
+            depth[i] = terrain.initialWaterDepth(wx, wz);
 
             H[i] = depth[i];
+            initialSurface[i] = terrain.waterLevel?.(wx,wz) ?? (bed[i]+depth[i]);
 
-            land[i] = bed[i] >= 0 ? 1 : 0;
+            land[i] = depth[i] <= dryTolerance ? 1 : 0;
 
             wet[i] = H[i] > dryTolerance ? 1 : 0;
 
@@ -176,18 +181,26 @@ export function createTsunamiSolver(
 
     const impactDepth = Math.max(
         0,
-        -terrain.elevation(
+        terrain.initialWaterDepth(
             impactX / 1000,
             impactZ / 1000
         )
     );
 
-    const sourceRadius = Math.max(
-        dx * 3,
-        dz * 3,
+    // Use the calculated impact disturbance radius.
+// Maintain a minimum size for numerical resolution.
+
+const sourceRadius = Math.max(
+
+    dx * 3,
+
+    dz * 3,
+
+    config.impactSource?.radius ??
         config.asteroid.diameter * 5,
-        impactDepth * 0.5
-    );
+
+    impactDepth * 0.5
+);
 
     const shape = new Float64Array(count);
 
@@ -227,70 +240,43 @@ export function createTsunamiSolver(
         }
     }
 
-    // Correct the source to approximately
-    // conserve displaced water volume.
-
-    const correction = weightSum > 0
-        ? shapeSum / weightSum
-        : 0;
-
-    let shapeEnergy = 0;
-
-    for (let z = 0; z < nz; z++) {
-
-        for (let x = 0; x < nx; x++) {
-
-            const i = index(x, z);
-
-            if (land[i]) continue;
-
-            const q = Math.hypot(
-                worldX(x) - impactX,
-                worldZ(z) - impactZ
-            ) / sourceRadius;
-
-            if (q > 4) continue;
-
-            shape[i] -= correction *
-                Math.exp(-(q ** 2) / 2);
-
-            shapeEnergy +=
-                0.5 *
-                density *
-                gravity *
-                shape[i] ** 2 *
-                cellArea;
-        }
-    }
-
-    const requestedAmplitude = shapeEnergy > 0
-        ? Math.sqrt(
-            requestedWaveEnergy / shapeEnergy
-        )
-        : 0;
-
-    let amplitude = requestedAmplitude;
-
-    // Prevent the initial trough from
-    // removing more water than is available.
-
+    // Balance positive displacement against depth-weighted troughs.
+    // Shallow cells cannot suppress the entire disturbance.
+    let positive = 0, negative = 0;
     for (let i = 0; i < count; i++) {
-
-        if (shape[i] < -1e-10) {
-
-            amplitude = Math.min(
-                amplitude,
-                0.9 * depth[i] / -shape[i]
-            );
+        if (shape[i] < 0) shape[i] *= depth[i] / Math.max(1, maximumDepth);
+        if (shape[i] > 0) positive += shape[i];
+        else negative -= shape[i];
+    }
+    // A very narrow coastal source may have no sampled positive lobe.
+    if (positive === 0 && requestedWaveEnergy > 0) {
+        for (let z = 0; z < nz; z++) for (let x = 0; x < nx; x++) {
+            const i = index(x,z);
+            if (land[i]) continue;
+            const q = Math.hypot(worldX(x)-impactX,worldZ(z)-impactZ)/sourceRadius;
+            if (q < 2) { shape[i] = Math.exp(-(q*q)/2); positive += shape[i]; }
         }
     }
+    if (negative > 0) {
+        for (let i = 0; i < count; i++) if (shape[i] < 0) shape[i] *= positive / negative;
+    }
+    let shapeEnergy = 0;
+    for (let i = 0; i < count; i++) shapeEnergy += 0.5*density*gravity*shape[i]**2*cellArea;
+    const requestedAmplitude = shapeEnergy > 0 ? Math.sqrt(requestedWaveEnergy/shapeEnergy) : 0;
+    const amplitude = requestedAmplitude;
 
+    // Rebalance the clipped trough volume without amplifying it.
+    let added = 0, removed = 0;
+    for (let i = 0; i < count; i++) {
+        const d = Math.max(-0.9*depth[i], shape[i]*amplitude);
+        if (d > 0) added += d; else removed -= d;
+    }
+    const crestScale = added > 0 ? Math.min(1, removed / added) : 0;
     let initialWaveEnergy = 0;
 
     for (let i = 0; i < count; i++) {
 
-        const displacement =
-            shape[i] * amplitude;
+        const displacement = shape[i] > 0 ? shape[i]*amplitude*crestScale : Math.max(-0.9 * depth[i], shape[i]*amplitude);
 
         H[i] = Math.max(
             0,
@@ -528,7 +514,7 @@ export function createTsunamiSolver(
 
                 if (!wet[i]) continue;
 
-                const rise = surface[i];
+                const rise = land[i] ? H[i] : surface[i] - initialSurface[i];
 
                 maximumHeight[i] = Math.max(
                     maximumHeight[i],
@@ -692,7 +678,7 @@ export function createTsunamiSolver(
             0,
             Math.min(
                 nx - 1,
-                (x + width / 2) / dx - 0.5
+                (x - centerX + width / 2) / dx - 0.5
             )
         );
 
@@ -700,7 +686,7 @@ export function createTsunamiSolver(
             0,
             Math.min(
                 nz - 1,
-                (z + length / 2) / dz - 0.5
+                (z - centerZ + length / 2) / dz - 0.5
             )
         );
 
@@ -759,7 +745,7 @@ export function createTsunamiSolver(
             requestedAmplitude,
             amplitude,
             energyLimited:
-                amplitude < requestedAmplitude,
+                initialWaveEnergy < requestedWaveEnergy * 0.999,
 
             floodedArea,
             currentFloodedArea,
@@ -783,6 +769,7 @@ export function createTsunamiSolver(
         nz,
         width,
         length,
+        centerX, centerZ,
         dx,
         dz,
 

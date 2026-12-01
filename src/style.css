@@ -260,3 +260,22 @@ label {
         max-height: 55vh;
     }
 }
+
+/* Coordinate navigation in the impact map. */
+.map-coordinate-inputs { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+.map-coordinate-inputs input { width:100%; min-width:0; box-sizing:border-box; }
+
+/* Build 0.11: compact rendering controls and accessible interaction feedback. */
+.graphics-settings {position:fixed;bottom:12px;left:12px;z-index:1001;width:min(260px,calc(100vw - 24px));background:#14202df2;border:1px solid #65758a;border-radius:8px;padding:10px;color:#fff;font:13px/1.4 system-ui;}
+.graphics-settings summary {cursor:pointer;font-weight:600;}
+.graphics-body {display:grid;gap:9px;padding-top:10px;}
+.graphics-body label {display:flex;align-items:center;justify-content:space-between;gap:8px;}
+.graphics-body select {background:#263649;color:white;border:1px solid #65758a;border-radius:4px;padding:4px;}
+.graphics-body input[type=range] {width:100px;}
+.graphics-body output {white-space:pre-line;font-variant-numeric:tabular-nums;color:#c5dce8;}
+button:focus-visible,summary:focus-visible,input:focus-visible,select:focus-visible {outline:2px solid #a6d8eb;outline-offset:3px;}
+.menu-buttons button:active {transform:translateX(2px);background:#ffffff35;}
+.character-mode{position:fixed;left:296px;bottom:12px;z-index:1002;width:245px;background:#14202df2;border:1px solid #65758a;border-radius:8px;padding:9px;color:white;font:13px/1.4 system-ui}.character-mode[hidden]{display:none}.character-mode summary{cursor:pointer;font-weight:700}.character-mode select,.character-mode button{display:block;width:100%;margin:6px 0;padding:5px}.character-mode p{font-size:12px}.character-mode [data-status]{font-size:11px}
+
+/* Keep character controls beside graphics on desktop, above on narrow screens. */
+@media(max-width:580px){.character-mode{left:12px;bottom:62px;width:min(245px,calc(100vw - 44px));}}

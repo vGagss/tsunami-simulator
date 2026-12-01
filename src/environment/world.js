@@ -5,6 +5,10 @@
 // ============================================
 
 import * as THREE from 'three';
+import {createFreshwater} from './freshwater.js';
+
+import {createLivingWorld} from './livingWorld.js';
+import { createChunkStreaming } from './chunkStreaming.js';
 
 import { createTerrain } from './terrain.js';
 
@@ -34,12 +38,22 @@ export function createWorld(config) {
     group.add(terrain.mesh);
 
     group.add(ocean.mesh);
+    const freshwater = createFreshwater(terrain,config.world.centerX??0,config.world.centerZ??0,config.world.width,config.world.length,400);
+    group.add(freshwater);
 
     group.add(buildings.group);
+    const living=createLivingWorld(config,terrain,config.world.centerX??0,config.world.centerZ??0,config.world.width,buildings.settlements);
+    group.add(living.group);
+
+    const streaming = createChunkStreaming(config, terrain, ocean);
+    group.add(streaming.group);
 
     // Release GPU resources during regeneration.
 
     function dispose() {
+
+        streaming.dispose();
+        group.remove(streaming.group);
 
         const geometries = new Set();
 
@@ -108,8 +122,12 @@ export function createWorld(config) {
         terrain,
 
         ocean,
+        freshwater,
 
         buildings,
+
+        streaming,
+        living,
 
         dispose
     };

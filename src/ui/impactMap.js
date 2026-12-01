@@ -67,7 +67,36 @@ export function createImpactMap(
 
     scene.add(marker);
 
+    // Screen-sized locator and independent physical footprint.
+    const footprint = new THREE.Mesh(new THREE.RingGeometry(0.98,1,96),
+        new THREE.MeshBasicMaterial({color:0xffc36b,side:THREE.DoubleSide,depthTest:false,transparent:true,opacity:0.7}));
+    footprint.rotation.x=-Math.PI/2;
+    footprint.renderOrder=301;
+    scene.add(footprint);
+    footprint.visible=false;
+    const panel=document.getElementById('map-panel');
+    const tools=document.createElement('div');
+    tools.innerHTML=`<label>Map coordinates (km)</label><div class="map-coordinate-inputs"><input type="number" step="any" aria-label="X coordinate"><input type="number" step="any" aria-label="Z coordinate"></div><button type="button">Go to coordinates</button><button type="button">Center on selected impact</button><p class="map-instructions">Scroll to zoom. Right-drag to pan. Orange outline: asteroid diameter (not crater diameter).</p>`;
+    panel.insertBefore(tools,document.getElementById('confirm-impact'));
+    const [inputX,inputZ]=tools.querySelectorAll('input');
+    const [go,center]=tools.querySelectorAll('button');
+    function centerOnImpact(){
+        const delta=new THREE.Vector3(config.impactLocation.x-controls.target.x,0,config.impactLocation.z-controls.target.z);
+        camera.position.add(delta); controls.target.add(delta); controls.update();
+    }
+    go.addEventListener('click',()=>{if(inputX.value===''||inputZ.value==='')return; const x=Number(inputX.value),z=Number(inputZ.value); if(Number.isFinite(x)&&Number.isFinite(z)){select(x,z);centerOnImpact();}});
+    center.addEventListener('click',centerOnImpact);
+    function updateMarker(){
+        const distance=camera.position.distanceTo(marker.position);
+        const unitsPerPixel=2*distance*Math.tan(THREE.MathUtils.degToRad(camera.fov/2))/(Math.max(1,renderer.domElement.clientHeight)*camera.zoom);
+        marker.scale.setScalar(active?Math.max(0.01,14*unitsPerPixel/1.6):1);
+        footprint.visible=active&&marker.visible;
+        footprint.position.copy(marker.position);
+        footprint.scale.setScalar(Math.max(0.000001,config.asteroid.diameter/2000));
+    }
     let active = false;
+    let savedRotate=true;
+    let savedMax, savedMin, savedDamping, savedPolar, savedZoom, savedPan;
 
     let pointerStart = null;
 
@@ -79,36 +108,19 @@ export function createImpactMap(
 
         const world = getWorld();
 
-        x = THREE.MathUtils.clamp(
-
-            x,
-
-            -config.world.width / 2,
-
-            config.world.width / 2
-        );
-
-        z = THREE.MathUtils.clamp(
-
-            z,
-
-            -config.world.length / 2,
-
-            config.world.length / 2
-        );
-
         const elevation =
 
             world.terrain.elevation(x, z);
 
         const visualElevation =
 
-            world.terrain.renderElevation(x, z);
+            Math.max(world.terrain.renderElevation(x, z), (world.terrain.waterLevel(x,z) ?? -Infinity)*3/1000);
 
         const distance =
 
             world.terrain.distanceToCoast(x, z);
 
+        inputX.value=x.toFixed(3); inputZ.value=z.toFixed(3);
         config.impactLocation.x = x;
 
         config.impactLocation.z = z;
@@ -132,11 +144,7 @@ export function createImpactMap(
         );
 
         document.getElementById('impact-type')
-            .textContent = elevation < 0
-
-                ? 'Ocean impact'
-
-                : 'Land impact';
+            .textContent = world.terrain.initialWaterDepth(x,z)>0 ? (world.terrain.freshwater(x,z)?.wet ? 'Lake / river impact' : 'Ocean impact') : 'Land impact';
 
         document.getElementById('impact-coordinates')
             .textContent =
@@ -150,16 +158,10 @@ export function createImpactMap(
 
                 `${(distance / 1000).toFixed(2)} km`;
 
-        document.getElementById('impact-elevation')
-            .textContent = elevation < 0
-
-                ? `Ocean depth: ${
-                    Math.abs(elevation).toFixed(1)
-                } m`
-
-                : `Elevation: ${
-                    elevation.toFixed(1)
-                } m`;
+        const waterDepth=world.terrain.initialWaterDepth(x,z);
+        document.getElementById('impact-elevation').textContent = waterDepth>0
+            ? `Water depth: ${waterDepth.toFixed(1)} m`
+            : `Ground elevation: ${elevation.toFixed(1)} m`;
 
         document.getElementById('offshore-distance')
             .value = (distance / 1000).toFixed(2);
@@ -174,10 +176,17 @@ export function createImpactMap(
         savedTarget.copy(controls.target);
 
         active = true;
+        savedRotate=controls.enableRotate; controls.enableRotate=false;
+        savedMax=controls.maxDistance; savedMin=controls.minDistance;
+        savedDamping=controls.enableDamping; savedPolar=controls.maxPolarAngle;
+        savedZoom=controls.enableZoom; savedPan=controls.screenSpacePanning;
+        controls.enableZoom=false; controls.screenSpacePanning=true;
+        controls.enableDamping=false; controls.minDistance=0.5; controls.maxDistance=1200;
+        controls.maxPolarAngle=Math.PI/2; controls.update();
 
         camera.position.set(
 
-            0,
+            config.impactLocation.x,
 
             Math.max(
 
@@ -185,12 +194,12 @@ export function createImpactMap(
 
                 config.world.length
 
-            ) * 1.35,
+            ) * 0.85,
 
-            0.01
+            config.impactLocation.z + 0.01
         );
 
-        controls.target.set(0, 0, 0);
+        controls.target.set(config.impactLocation.x, 0, config.impactLocation.z);
 
         controls.update();
 
@@ -203,6 +212,8 @@ export function createImpactMap(
         if (!active) return;
 
         active = false;
+        controls.enableZoom=savedZoom; controls.screenSpacePanning=savedPan;
+        controls.enableRotate=savedRotate; controls.maxDistance=savedMax; controls.minDistance=savedMin; controls.enableDamping=savedDamping; controls.maxPolarAngle=savedPolar;
 
         camera.position.copy(savedPosition);
 
@@ -213,6 +224,20 @@ export function createImpactMap(
         document.getElementById('map-panel')
             .classList.add('hidden');
     }
+
+    // Direct bounded wheel zoom: no accumulated OrbitControls dolly state.
+    renderer.domElement.addEventListener('wheel', event => {
+        if (!active) return;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        const units = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? 400 : 1;
+        const delta = THREE.MathUtils.clamp(event.deltaY * units, -180, 180);
+        const offset = camera.position.clone().sub(controls.target);
+        const distance = offset.length();
+        const next = THREE.MathUtils.clamp(distance * Math.exp(delta * 0.003), 0.5, 1200);
+        if (distance > 0) camera.position.copy(controls.target).addScaledVector(offset, next / distance);
+        controls.update();
+    }, {capture:true, passive:false});
 
     renderer.domElement.addEventListener(
 
@@ -284,15 +309,16 @@ export function createImpactMap(
 
                 world.terrain.mesh,
 
-                world.ocean.mesh
-            ]);
+                world.ocean.mesh,
+                world.streaming.group
+            ], true);
 
             // Shader-discarded water must also be
             // ignored during CPU raycasting.
 
             const validHit = hits.find(hit => {
 
-                if (hit.object === world.ocean.mesh) {
+                if (hit.object.material === world.ocean.mesh.material) {
 
                     return hit.point.x <
 
@@ -305,6 +331,10 @@ export function createImpactMap(
                 return true;
             });
 
+            if (!validHit) {
+                const point=new THREE.Vector3();
+                if(raycaster.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0,1,0),0),point)) select(point.x,point.z);
+            }
             if (validHit) {
 
                 select(
@@ -328,7 +358,7 @@ export function createImpactMap(
 
         const z = config.impactLocation.z;
 
-        let left = -config.world.width / 2;
+        let left = world.terrain.coastline(z) - Math.max(config.world.width, km*2+100);
 
         let right = world.terrain.coastline(z);
 
@@ -369,6 +399,7 @@ export function createImpactMap(
     return {
 
         marker,
+        updateMarker,
 
         select,
 

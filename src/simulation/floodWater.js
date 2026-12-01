@@ -53,8 +53,8 @@ export function createFloodWater(
 
     for (let i = 0; i < positions.count; i++) {
 
-        const x = positions.getX(i);
-        const z = positions.getZ(i);
+        const x = positions.getX(i) + (solver.centerX??0)/1000;
+        const z = positions.getZ(i) + (solver.centerZ??0)/1000;
 
         ground[i] = terrain.renderElevation(x, z);
 
@@ -340,7 +340,6 @@ export function createFloodWater(
                 if (depth < 0.03) discard;
 
                 if (
-                    vPhysicalGround >= 0.0 &&
                     surface <= vPhysicalGround + 0.03
                 ) discard;
 
@@ -394,6 +393,8 @@ export function createFloodWater(
                     uTime * 2.5
                 );
 
+                float detail = 1.0 - smoothstep(5.0, 35.0, distance(cameraPosition, vWorldPosition));
+                ripple1 *= detail; ripple2 *= detail; ripple3 *= detail;
                 vec3 normal = normalize(vec3(
                     -slopeX * uExaggeration +
                         ripple1 * 0.035,
@@ -532,6 +533,7 @@ export function createFloodWater(
         material
     );
 
+    mesh.position.set((solver.centerX??0)/1000,0,(solver.centerZ??0)/1000);
     mesh.frustumCulled = false;
 
     // ========================================

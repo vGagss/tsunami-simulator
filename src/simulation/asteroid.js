@@ -276,15 +276,9 @@ export function createAsteroid(scene, config) {
             (4 * Math.PI * config.asteroid.density)
         );
 
-        // Exaggerate small objects for visibility.
-        // Physical mass and radius remain unchanged.
-
-        const visualRadius = Math.max(
-
-            0.035,
-
-            radiusMeters / 1000 * 5
-        );
+        // Use the actual nominal radius in kilometers (1 world unit = 1 km).
+        // No minimum visual size or fivefold exaggeration.
+        const visualRadius = radiusMeters / 1000;
 
         rock.scale.setScalar(visualRadius);
 

@@ -1,0 +1,9 @@
+.live-graphs{position:fixed;right:12px;bottom:82px;width:min(390px,calc(100vw - 24px));z-index:49;background:rgba(12,20,32,.96);color:#f5f7fa;border:1px solid #66798b;border-radius:9px;font:14px/1.4 Arial,sans-serif;box-shadow:0 4px 18px #0005}.live-graphs[hidden]{display:none!important}.live-graphs summary{padding:12px;cursor:pointer;font-weight:bold}.live-graphs-body{padding:0 12px 12px;max-height:55vh;overflow:auto;overscroll-behavior:contain}.live-graphs select{display:block;width:100%;margin:6px 0;padding:7px;background:#202d3b;color:white;border:1px solid #66798b;border-radius:4px}.live-graphs label,.live-graphs p{font-size:12px;color:#c7d4e1}.live-graph-canvas{position:relative;height:220px;margin-top:8px}
+
+.results-export{display:flex;flex-wrap:wrap;gap:6px}.results-export button{padding:7px;color:white;background:#202d3b;border:1px solid #66798b;border-radius:4px;cursor:pointer}.results-export button:disabled{opacity:.45;cursor:default}
+
+/* Dock immediately to the right of Character Mode (296 + 245 + 20 + 12). */
+.live-graphs{left:573px;right:auto;bottom:12px;width:min(390px,calc(100vw - 585px));box-sizing:border-box}
+/* Stack above the bottom controls when there is insufficient horizontal space. */
+@media(max-width:1000px){.live-graphs{left:296px;bottom:62px;width:min(390px,calc(100vw - 308px))}}
+@media(max-width:580px){.live-graphs{left:12px;bottom:112px;width:min(390px,calc(100vw - 24px))}}

@@ -23,6 +23,7 @@ export function createOcean(config, terrain) {
     );
 
     geometry.rotateX(-Math.PI / 2);
+    geometry.translate(config.world.centerX??0,0,config.world.centerZ??0);
 
     const coast = terrain.coastParameters;
 
@@ -90,6 +91,8 @@ export function createOcean(config, terrain) {
         uniform float uPhase2;
         uniform float uPhase3;
 
+        #include <common>
+        #include <logdepthbuf_pars_vertex>
         varying vec3 vWorldPosition;
         varying vec3 vNormal;
 
@@ -145,7 +148,7 @@ export function createOcean(config, terrain) {
 
             vec3 pos = position;
 
-            pos.y = waveHeight(pos.xz);
+            pos.y = 0.012 * detail;
 
             float epsilon = 0.02;
 
@@ -189,6 +192,7 @@ export function createOcean(config, terrain) {
                 viewMatrix *
 
                 worldPosition;
+            #include <logdepthbuf_vertex>
         }
     `;
 
@@ -213,6 +217,8 @@ export function createOcean(config, terrain) {
         uniform vec3 uFoamColor;
         uniform vec3 uSunDirection;
 
+        #include <common>
+        #include <logdepthbuf_pars_fragment>
         varying vec3 vWorldPosition;
         varying vec3 vNormal;
 
@@ -290,17 +296,18 @@ export function createOcean(config, terrain) {
                 uTime * 2.5
             );
 
+            float detail = 1.0 - smoothstep(5.0, 35.0, distance(cameraPosition, vWorldPosition));
             vec3 normal = normalize(
 
-                vNormal +
+                vec3(0.0,1.0,0.0) +
 
                 vec3(
 
-                    ripple1 * 0.09,
+                    ripple1 * 0.035 * detail,
 
                     0.0,
 
-                    ripple2 * 0.09
+                    ripple2 * 0.035 * detail
                 )
             );
 
@@ -371,7 +378,7 @@ export function createOcean(config, terrain) {
 
                 (ripple1 + ripple2 + ripple3) *
 
-                0.012;
+                0.012 * detail;
 
             // Animated coastal foam.
 
@@ -420,9 +427,9 @@ export function createOcean(config, terrain) {
 
             float fog = smoothstep(
 
-                180.0,
+                3000.0,
 
-                750.0,
+                12000.0,
 
                 distanceToCamera
             );
@@ -433,9 +440,10 @@ export function createOcean(config, terrain) {
 
                 vec3(0.57, 0.73, 0.82),
 
-                fog
+                fog * 0.25
             );
 
+            #include <logdepthbuf_fragment>
             gl_FragColor = vec4(color, 1.0);
 
             #include <tonemapping_fragment>

@@ -1,7 +1,9 @@
+import {summarizeDamage, combineDamage} from './damageDashboard.js';
+import { createImpactEffects } from './impactEffects.js';
 
 // ============================================
-// TSUNAMI AND FLOOD PLAYBACK
-// Development Build 0.7
+// UNIVERSAL IMPACT AND TSUNAMI PLAYBACK
+// Development Build 0.8A
 // ============================================
 
 import {
@@ -12,6 +14,10 @@ import {
     createFloodWater
 } from './floodWater.js';
 
+import {
+    calculateImpact
+} from '../physics/impactPhysics.js';
+
 export function createTsunamiPlayback(
     scene,
     camera,
@@ -20,14 +26,17 @@ export function createTsunamiPlayback(
     getWorld
 ) {
 
+    const effects = createImpactEffects(scene);
     let solver = null;
     let water = null;
+
+    let impact = null;
 
     let active = false;
     let paused = false;
 
     let playbackSpeed = 60;
-    let verticalExaggeration = 10;
+    let verticalExaggeration = 1;
 
     let quality = 'medium';
 
@@ -35,12 +44,13 @@ export function createTsunamiPlayback(
     let visualTime = 0;
 
     let simulationWorld = null;
+
     let previousOceanVisibility = true;
 
     let effectiveSpeed = 0;
 
     // ========================================
-    // 1. CREATE WATER RENDERER
+    // CREATE WATER RENDERER
     // ========================================
 
     function rebuildWater() {
@@ -50,7 +60,6 @@ export function createTsunamiPlayback(
         if (water) {
 
             scene.remove(water.mesh);
-
             water.dispose();
         }
 
@@ -68,58 +77,128 @@ export function createTsunamiPlayback(
     }
 
     // ========================================
-    // 2. START SIMULATION
+    // START UNIVERSAL IMPACT
     // ========================================
 
     function start(impactResult) {
 
         stop();
 
+        // Reset visual wave scale for every new impact.
+        verticalExaggeration = 1;
+
         const world = getWorld();
 
-        const elevation = world.terrain.elevation(
-            config.impactLocation.x,
-            config.impactLocation.z
-        );
+        // Classify the complete impact region
+        // instead of checking only its center.
 
-        if (
-            !impactResult?.reachedSurface ||
-            elevation >= 0 ||
-            !Number.isFinite(
-                impactResult.impactEnergy
-            ) ||
-            impactResult.impactEnergy <= 0
-        ) {
-
-            return false;
-        }
-
-        simulationWorld = world;
-
-        solver = createTsunamiSolver(
-            structuredClone(config),
+        impact = calculateImpact(
+            config,
             world.terrain,
             impactResult
         );
 
-        if (
-            solver.getStats().initialWaveEnergy <= 0
-        ) {
+        console.table(impact);
 
-            solver = null;
-            simulationWorld = null;
+        if (!impact.reachedSurface) {
 
             return false;
         }
 
+        // Apply damage before constructing the water solver.
+        const previouslyDestroyed = new Set(world.buildings.buildingData.filter(b => b.destroyed));
+        world.terrain.applyCrater(impact);
+        world.streaming.applyCrater(impact);
+        impact.destroyedBuildings = world.buildings.applyCrater(impact);
+        impact.entityDamage=world.living.damage(impact);
+        impact.destroyedBuildings += impact.entityDamage["house destroyed"] ?? 0;
+        effects.start(impact, world, world.buildings.buildingData.filter(b => b.destroyed && !previouslyDestroyed.has(b)));
+        simulationWorld = world;
+        lastDamageScan = -Infinity;
+        refreshDamage();
+
         previousOceanVisibility =
             world.ocean.mesh.visible;
 
+        // Inland impacts remain active even
+        // when they do not generate tsunamis.
+        //
+        // Terrain deformation will be connected
+        // to this branch in Build 0.8B.
+
+        if (impact.waterFraction <= 0) {
+
+            active = true;
+            paused = false;
+
+            impactView();
+
+            return true;
+        }
+
+        // Create a separate scientific
+        // configuration for the tsunami source.
+
+        const waveConfig =
+            structuredClone(config);
+
+        // Move the approximate source into
+        // the affected portion of the ocean.
+
+        waveConfig.impactLocation.x =
+            impact.waveSourceX;
+
+        waveConfig.impactLocation.z =
+            impact.waveSourceZ;
+
+        // Adjust energy coupling according
+        // to the fraction overlapping water.
+
+        waveConfig.ocean.waveEnergyEfficiency =
+
+            impact.waveEnergy /
+            impact.impactEnergy;
+
+        // Provide the disturbance dimensions
+        // to the numerical solver.
+
+        waveConfig.impactSource = {
+
+            radius: impact.disturbanceRadius,
+
+            waterFraction:
+                impact.waterFraction
+        };
+
+        // Double the domain in each direction without changing the exploration camera.
+        // Keep domain edges aligned with streamed chunk edges. Expand for large sources,
+        // with an explicit numerical budget rather than clipping the asteroid size.
+        const sourceKm=impact.disturbanceRadius/1000;
+        const required=2*(4*sourceKm+Math.max(Math.abs(impact.waveSourceX-(config.world.centerX??0)),Math.abs(impact.waveSourceZ-(config.world.centerZ??0))));
+        const step=config.world.width/2;
+        const span=Math.min(3200,Math.max(config.world.width*2,Math.ceil(required/step)*step));
+        waveConfig.world.width=span;
+        waveConfig.world.length=span;
+        impact.domainLimited=required>span;
+        impact.domainSpan=span;
+        waveConfig.world.solverCells = 601;
+        solver = createTsunamiSolver(
+
+            waveConfig,
+
+            world.terrain,
+
+            impactResult
+        );
+
+        // Even without wave energy, gravity can move existing water
+        // into an excavated coastal crater. Keep the solver running.
+
         rebuildWater();
 
-        // Only one ocean surface is visible.
-
         world.ocean.mesh.visible = false;
+        world.freshwater.visible = false;
+        world.streaming.setWaterDomain(solver);
 
         active = true;
         paused = false;
@@ -133,33 +212,51 @@ export function createTsunamiPlayback(
     }
 
     // ========================================
-    // 3. ADVANCE SIMULATION
+    // ADVANCE NUMERICAL SIMULATION
     // ========================================
 
+    let lastDamageScan = -Infinity;
+    function refreshDamage(sample){
+        if(!simulationWorld || !impact)return;
+        const w=simulationWorld;
+        if(sample)w.buildings.applyFlood(sample);
+        impact.entityDamage=w.living.damage(impact,sample);
+        impact.dashboard=combineDamage(summarizeDamage(w.buildings,w.living,impact,sample,config.population.evacuationRate),w.streaming.damageSummary(impact,sample));
+        impact.destroyedBuildings=impact.dashboard.buildingsDestroyed+impact.dashboard.housesDestroyed;
+    }
     function update(realDt) {
 
-        if (!active || !solver || !water) return;
+        if (!active || paused) return;
 
-        if (paused) return;
-
+        effects.update(realDt);
         visualTime += realDt;
 
-        water.updateTime(visualTime);
+        if (!solver || !water) {
+            if(performance.now()-lastDamageScan>=500){lastDamageScan=performance.now();refreshDamage();}
+            return;
+        }
 
-        accumulator += realDt * playbackSpeed;
+        // Accumulate requested simulated seconds, not rendered frames.
+        // Bound backlog to avoid minutes of catch-up after a slow frame.
+        accumulator = Math.min(accumulator + realDt * playbackSpeed,
+            Math.max(solver.dt, playbackSpeed * 0.5));
+        // Higher playback speeds may spend more CPU time on physics.
+        const stepLimit = Math.min(128, Math.max(8, Math.ceil(playbackSpeed / 3)));
+        const budgetMs = Math.min(100, 18 + playbackSpeed * 0.14);
 
         const frameStart = performance.now();
 
         let steps = 0;
         let simulatedTime = 0;
 
-        // Restrict numerical work per frame.
-        // This helps prevent browser freezing.
-
         while (
+
             accumulator >= solver.dt &&
-            steps < 8 &&
-            performance.now() - frameStart < 18
+
+            steps < stepLimit &&
+
+            (steps === 0 || performance.now() - frameStart < budgetMs)
+
         ) {
 
             const advanced = solver.step();
@@ -174,42 +271,57 @@ export function createTsunamiPlayback(
             steps++;
         }
 
-        accumulator = Math.min(
-            accumulator,
-            solver.dt * 8
-        );
+        // Animate water using the actual numerical simulation clock.
+        water.updateTime(solver.getStats().time);
 
         if (steps > 0) {
 
             water.updateData();
+            // Do not extrapolate boundary water into unmodeled regions.
+            const sample=(x,z)=>Math.abs(x*1000-solver.centerX)<=solver.width/2 && Math.abs(z*1000-solver.centerZ)<=solver.length/2 ? solver.sampleWater(x*1000,z*1000):null;
+            if(performance.now()-lastDamageScan>=500){
+                lastDamageScan=performance.now();
+                refreshDamage(sample);
+            }
         }
 
         const measuredSpeed =
-            simulatedTime / Math.max(realDt, 0.001);
+
+            simulatedTime /
+            Math.max(realDt, 0.001);
 
         effectiveSpeed =
+
             effectiveSpeed * 0.95 +
+
             measuredSpeed * 0.05;
     }
 
     // ========================================
-    // 4. CAMERA MODES
+    // CAMERA MODES
     // ========================================
 
     function overheadView() {
 
         camera.position.set(
-            0,
+
+            config.impactLocation.x,
+
             Math.max(
                 config.world.width,
                 config.world.length
             ) * 1.35,
-            0.01
+
+            config.impactLocation.z + 0.01
         );
 
         controls.enabled = true;
 
-        controls.target.set(0, 0, 0);
+        controls.target.set(
+            config.impactLocation.x,
+            0,
+            config.impactLocation.z
+        );
 
         controls.update();
     }
@@ -219,15 +331,35 @@ export function createTsunamiPlayback(
         const x = config.impactLocation.x;
         const z = config.impactLocation.z;
 
+        const world = getWorld();
+
+        const ground = Math.max(
+            0,
+            world.terrain.renderElevation(x, z)
+        );
+
+        const radius =
+
+            (impact?.craterRadius ?? 1000) /
+            1000;
+
+        const distance = Math.max(
+            12,
+            radius * 4
+        );
+
         camera.position.set(
-            x - 30,
-            20,
-            z + 35
+
+            x - distance,
+
+            ground + distance * 0.65,
+
+            z + distance
         );
 
         controls.enabled = true;
 
-        controls.target.set(x, 0, z);
+        controls.target.set(x, ground, z);
 
         controls.update();
     }
@@ -241,18 +373,18 @@ export function createTsunamiPlayback(
                 s => s.type === 'City'
             );
 
-        const impact = config.impactLocation;
+        const location = config.impactLocation;
 
         cities.sort((a, b) => {
 
             const da = Math.hypot(
-                a.x - impact.x,
-                a.z - impact.z
+                a.x - location.x,
+                a.z - location.z
             );
 
             const db = Math.hypot(
-                b.x - impact.x,
-                b.z - impact.z
+                b.x - location.x,
+                b.z - location.z
             );
 
             return da - db;
@@ -260,7 +392,7 @@ export function createTsunamiPlayback(
 
         const city = cities[0];
 
-        const z = city?.z ?? impact.z;
+        const z = city?.z ?? location.z;
 
         const coast = world.terrain.coastline(z);
 
@@ -282,7 +414,7 @@ export function createTsunamiPlayback(
     }
 
     // ========================================
-    // 5. PLAYBACK SETTINGS
+    // PLAYBACK SETTINGS
     // ========================================
 
     function togglePause() {
@@ -296,10 +428,10 @@ export function createTsunamiPlayback(
 
         if (!Number.isFinite(value)) return;
 
-        playbackSpeed = Math.max(
-            1,
-            Math.min(600, value)
-        );
+        playbackSpeed = Math.max(1, Math.min(600, value));
+        // Do not carry queued fast-forward time into a slower setting.
+        accumulator = 0;
+        effectiveSpeed = 0;
     }
 
     function setExaggeration(value) {
@@ -327,17 +459,18 @@ export function createTsunamiPlayback(
 
         quality = value;
 
-        if (active) {
+        if (active && solver) {
 
             rebuildWater();
         }
     }
 
     // ========================================
-    // 6. CLEANUP
+    // CLEANUP
     // ========================================
 
     function stop() {
+        effects.clear();
 
         if (water) {
 
@@ -350,12 +483,16 @@ export function createTsunamiPlayback(
 
         if (simulationWorld) {
 
+            simulationWorld.streaming.finishDamage();
+            simulationWorld.streaming.setWaterDomain(null);
+            simulationWorld.freshwater.visible = true;
             simulationWorld.ocean.mesh.visible =
                 previousOceanVisibility;
         }
 
         solver = null;
         simulationWorld = null;
+        impact = null;
 
         active = false;
         paused = false;
@@ -365,23 +502,73 @@ export function createTsunamiPlayback(
     }
 
     // ========================================
-    // 7. LIVE STATUS
+    // STATUS AND SCIENTIFIC RESULTS
     // ========================================
 
     function getStatus() {
 
+        // Keep the existing scientific UI
+        // functional during inland impacts.
+
+        const emptyStats = {
+
+            time: 0,
+
+            peakHeight: 0,
+            maximumDistance: 0,
+            maximumSpeed: 0,
+
+            floodedArea: 0,
+            currentFloodedArea: 0,
+            peakFloodDepth: 0,
+            maximumRunup: 0,
+            maximumInlandDistance: 0,
+
+            impactDepth: 0,
+
+            impactEnergy:
+                impact?.impactEnergy ?? 0,
+
+            requestedWaveEnergy:
+                impact?.waveEnergy ?? 0,
+
+            initialWaveEnergy: 0,
+
+            sourceRadius:
+                impact?.disturbanceRadius ?? 0,
+
+            energyLimited: false,
+
+            dt: 0,
+            gridCells: 0
+        };
+
         return {
+
             active,
             paused,
+
             playbackSpeed,
             effectiveSpeed,
+
             verticalExaggeration,
+
             quality,
-            stats: solver?.getStats() ?? null
+
+            impact,
+
+            stats: solver?.getStats() ??
+
+                (active ? emptyStats : null)
         };
     }
 
-    // Used by future building damage calculations.
+    // A bounded query for visual effects: never extrapolate edge water outside the solver.
+    function sampleCameraWater(x, z) {
+        if (!active || !solver || Math.abs(x*1000-solver.centerX)>solver.width/2 ||
+            Math.abs(z*1000-solver.centerZ)>solver.length/2) return null;
+        return solver.sampleWater(x*1000,z*1000);
+    }
 
     function sampleWater(x, z) {
 
@@ -391,18 +578,29 @@ export function createTsunamiPlayback(
         ) ?? null;
     }
 
+    function getImpact() {
+
+        return impact;
+    }
+
     return {
+
         start,
         stop,
         update,
+
         togglePause,
         setSpeed,
         setExaggeration,
         setQuality,
+
         overheadView,
         impactView,
         coastalView,
+
         sampleWater,
-        getStatus
+        sampleCameraWater,
+        getStatus,
+        getImpact
     };
 }

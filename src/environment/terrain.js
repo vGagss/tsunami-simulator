@@ -46,6 +46,7 @@ export function createTerrain(config) {
 
     const width = settings.width;
     const length = settings.length;
+    const centerX=settings.centerX??0, centerZ=settings.centerZ??0;
 
     const random = seededRandom(settings.seed);
 
@@ -117,7 +118,9 @@ export function createTerrain(config) {
     // Returned in actual meters.
     // ========================================
 
-    function elevation(x, z) {
+    const craters = [];
+
+    function baseElevation(x, z) {
 
         const inland = x - coastline(z);
 
@@ -214,6 +217,71 @@ export function createTerrain(config) {
         );
     }
 
+    // Seeded inland lake basins and connected tributary channels. Each basin
+    // has a fixed initial water level; excavation never creates water.
+    // Sparse seeded basins: 180 km cells instead of 80 km cells.
+    // Keep each basin and its channel inside its cell, with a dry buffer.
+    const basins = new Map();
+    const spacing = 180;
+    function basin(ix, iz) {
+        const key = `${ix},${iz}`;
+        if (basins.has(key)) return basins.get(key);
+        const rng = seededRandom((settings.seed ^ Math.imul(ix, 73856093) ^ Math.imul(iz, 19349663)) >>> 0);
+        const x = (ix + 0.5 + (rng()-.5)*.42)*spacing;
+        const z = (iz + 0.5 + (rng()-.5)*.42)*spacing;
+        const level = baseElevation(x,z)-35;
+        const b = x-coastline(z)>65 && level>40 ? {
+            x,z,level,rx:5+rng()*11,rz:4+rng()*9,depth:25+rng()*65,
+            angle:rng()*Math.PI*2, phase:rng()*Math.PI*2,
+            river:rng()<.55, direction:rng()*Math.PI*2,
+            length:17+rng()*20, width:1.2+rng()*1.8, bend:1+rng()*4
+        } : null;
+        basins.set(key,b); return b;
+    }
+    function freshwater(x,z) {
+        const b=basin(Math.floor(x/spacing),Math.floor(z/spacing));
+        if(!b) return null;
+        const dx=x-b.x,dz=z-b.z;
+        if(Math.abs(dx)>50 || Math.abs(dz)>50) return null;
+        const u=dx*Math.cos(b.angle)+dz*Math.sin(b.angle);
+        const v=-dx*Math.sin(b.angle)+dz*Math.cos(b.angle);
+        const theta=Math.atan2(v/b.rz,u/b.rx);
+        const irregular=1+.19*Math.sin(3*theta+b.phase)+.12*Math.cos(5*theta-b.phase)+.06*Math.sin(9*theta+b.phase);
+        const q=Math.hypot(u/b.rx,v/b.rz)/irregular;
+        // Rotate and curve each optional channel independently.
+        const along=dx*Math.cos(b.direction)+dz*Math.sin(b.direction);
+        const across=-dx*Math.sin(b.direction)+dz*Math.cos(b.direction);
+        const channel=b.river && along>=0 && along<b.length+4
+            ? Math.max(Math.abs(across-b.bend*(Math.sin(along*.18)+.35*Math.sin(along*.43)))/b.width, Math.max(0,(along-b.length+3)/3)) : Infinity;
+        const shape=Math.min(q,channel);
+        if(shape>=1.25) return null;
+        const blend=1-smoothstep(1,1.25,shape);
+        const floor=b.level-b.depth*Math.max(0,1-shape*shape)+Math.max(0,shape-1)*120;
+        return {bed:THREE.MathUtils.lerp(baseElevation(x,z),floor,blend),level:b.level,wet:shape<1};
+    }
+    function originalElevation(x,z) { return freshwater(x,z)?.bed ?? baseElevation(x,z); }
+    function initialWaterDepth(x,z) {
+        const f=freshwater(x,z);
+        return f?.wet ? Math.max(0,f.level-f.bed) : Math.max(0,-baseElevation(x,z));
+    }
+    function waterLevel(x,z) { return initialWaterDepth(x,z)>0 ? originalElevation(x,z)+initialWaterDepth(x,z) : null; }
+
+    // Persistent crater deformation in physical meters.
+    function craterInfluence(x,z) {
+        let influence=0;
+        for(const c of craters) { const q=Math.hypot(x-c.x,z-c.z)/c.radius; influence=Math.max(influence,Math.max(0,Math.min(1,(1-q)*5))); }
+        return influence;
+    }
+    function elevation(x, z) {
+        let height = originalElevation(x, z);
+        for (const c of craters) {
+            const q = Math.hypot(x - c.x, z - c.z) / c.radius;
+            if (q < 1) height -= c.depth * (1 - q*q) ** 2;
+            else if (q < 1.25) height += c.depth * 0.08 * Math.sin(Math.PI * (q - 1) / 0.25) ** 2;
+        }
+        return height;
+    }
+
     // Convert scientific elevation into
     // visually exaggerated rendering coordinates.
 
@@ -237,8 +305,8 @@ export function createTerrain(config) {
         let nearest = Infinity;
 
         for (
-            let sampleZ = -length / 2;
-            sampleZ <= length / 2;
+            let sampleZ = z - length / 2;
+            sampleZ <= z + length / 2;
             sampleZ += 0.25
         ) {
 
@@ -270,6 +338,7 @@ export function createTerrain(config) {
     );
 
     geometry.rotateX(-Math.PI / 2);
+    geometry.translate(centerX,0,centerZ);
 
     const positions = geometry.attributes.position;
 
@@ -392,11 +461,40 @@ export function createTerrain(config) {
 
     mesh.receiveShadow = true;
 
+    // Update the existing terrain mesh and scientific elevation together.
+    function applyCrater(impact) {
+        const c = { x: impact.x, z: impact.z,
+            radius: impact.craterRadius / 1000, depth: impact.craterDepth };
+        if (!(c.radius > 0 && c.depth > 0)) return;
+        craters.push(c);
+        const colors = geometry.attributes.color;
+        const exposed = new THREE.Color(0x80664d);
+        for (let i = 0; i < positions.count; i++) {
+            const x = positions.getX(i), z = positions.getZ(i);
+            const q = Math.hypot(x-c.x,z-c.z)/c.radius;
+            if (q > 1.25) continue;
+            positions.setY(i, renderElevation(x,z));
+            if (q < 1) { const a=craterInfluence(x,z); colors.setXYZ(i, THREE.MathUtils.lerp(colors.getX(i),exposed.r,a), THREE.MathUtils.lerp(colors.getY(i),exposed.g,a), THREE.MathUtils.lerp(colors.getZ(i),exposed.b,a)); }
+        }
+        positions.needsUpdate = true;
+        colors.needsUpdate = true;
+        geometry.computeVertexNormals();
+        geometry.computeBoundingSphere();
+        geometry.computeBoundingBox();
+    }
+
     return {
 
         mesh,
+        applyCrater,
+        craterInfluence,
 
         elevation,
+        originalElevation,
+        // Only the original ocean supplies still water; excavation creates no water.
+        initialWaterDepth,
+        waterLevel,
+        freshwater,
 
         renderElevation,
 

@@ -1,8 +1,14 @@
+import {createUnderwaterEffect} from './ui/underwaterEffect.js';
+import {createCharacterMode} from './ui/characterMode.js';
+import { createGraphicsSettings } from './ui/graphicsSettings.js';
+import { createSimulationAudio } from './audio/simulationAudio.js';
+import { createLiveGraphs } from './ui/liveGraphs.js';
+import { createLivePhysics } from './ui/livePhysics.js';
 
 // ============================================
 // TSUNAMI SIMULATOR
 // MAIN RENDERING ENGINE
-// Development Build 0.6B
+// Release Candidate 1.0A
 // ============================================
 
 import * as THREE from 'three';
@@ -55,9 +61,9 @@ scene.fog = new THREE.Fog(
 
     0x91b9d2,
 
-    180,
+    3000,
 
-    750
+    12000
 );
 
 const camera = new THREE.PerspectiveCamera(
@@ -66,9 +72,9 @@ const camera = new THREE.PerspectiveCamera(
 
     window.innerWidth / window.innerHeight,
 
-    0.02,
+    0.2,
 
-    2000
+    30000
 );
 
 camera.position.set(-25, 8, 20);
@@ -153,7 +159,7 @@ controls.dampingFactor = 0.05;
 
 controls.minDistance = 0.3;
 
-controls.maxDistance = 1000;
+controls.maxDistance = 650;
 
 controls.maxPolarAngle = Math.PI / 2.01;
 
@@ -185,10 +191,12 @@ function updateWorldInfo() {
 
         .innerHTML = `
 
-        World: ${config.world.width} ×
+        Physics region: ${config.world.width} ×
 
         ${config.world.length} km<br>
 
+        Exploration: streamed terrain<br>
+        Impact selection: physics region only<br>
         Seed: ${config.world.seed}<br>
 
         Coastal cities: ${cities}<br>
@@ -257,7 +265,7 @@ const playback = createEntryPlayback(
 
     config,
 
-    () => world
+    () => { ensureImpactRegion(); return world; }
 );
 
 const playbackUI = createPlaybackControls(
@@ -295,16 +303,25 @@ const tsunamiUI = createTsunamiControls(
     impactMap
 );
 
-// Delay transition so the impact flash
-// can be seen before the tsunami begins.
-
-let impactTransitionTime = 0;
+// Start the surface simulation on the contact frame.
 
 let impactHandled = false;
 
 // ============================================
 // 10. REGENERATE WORLD
 // ============================================
+
+// Rebuild the finite numerical region around a distant selected impact.
+function ensureImpactRegion() {
+    const x=config.impactLocation.x,z=config.impactLocation.z;
+    if(Math.abs(x-(config.world.centerX??0))<config.world.width/4 && Math.abs(z-(config.world.centerZ??0))<config.world.length/4)return;
+    tsunami.stop();
+    scene.remove(world.group); world.dispose();
+    config.world.centerX=x; config.world.centerZ=z;
+    world=createWorld(config); scene.add(world.group);
+    controls.target.set(x,0,z); camera.position.set(x-25,18,z+25); controls.update();
+    impactMap.select(x,z); updateWorldInfo();
+}
 
 function regenerateWorld(seed) {
 
@@ -319,6 +336,7 @@ function regenerateWorld(seed) {
     world.dispose();
 
     config.world.seed = seed >>> 0;
+    config.world.centerX=0; config.world.centerZ=0;
 
     world = createWorld(config);
 
@@ -467,6 +485,7 @@ document.getElementById('confirm-impact')
     .addEventListener('click', () => {
 
         impactMap.close();
+        ensureImpactRegion();
     });
 
 document.getElementById('apply-distance')
@@ -500,7 +519,7 @@ document.getElementById('settings-button')
 
     .addEventListener('click', () => {
 
-        scienceControls.open();
+        graphics.open();
     });
 
 document.getElementById('about-button')
@@ -513,7 +532,7 @@ document.getElementById('about-button')
 
             'Interactive Astronomy Project\n' +
 
-            'Development Build 0.6B'
+            'Release Candidate 1.0A'
         );
     });
 
@@ -523,7 +542,7 @@ if (version) {
 
     version.textContent =
 
-        'TSUNAMI SIMULATOR | DEVELOPMENT BUILD 0.6B';
+        'TSUNAMI SIMULATOR | RELEASE CANDIDATE 1.0A';
 }
 
 // ============================================
@@ -533,6 +552,18 @@ if (version) {
 const startTime = performance.now();
 
 let previousTime = startTime;
+
+const simulationAudio = createSimulationAudio(config);
+const graphics = createGraphicsSettings(renderer, hemisphere, sunlight, visible => {
+    config.world.showTrees = visible;
+    world.group.traverse(object => { if (object.userData.isTree) object.visible = visible; });
+});
+const livePhysics = createLivePhysics(config, playback, tsunami);
+const liveGraphs = createLiveGraphs(playback, tsunami, config);
+
+const characterMode = createCharacterMode({scene,camera,controls,canvas:renderer.domElement,getWorld:()=>world,getTsunami:()=>tsunami,getEntry:()=>playback});
+
+const underwaterEffect = createUnderwaterEffect(renderer.domElement);
 
 function animate() {
 
@@ -558,26 +589,12 @@ function animate() {
     // Only update decorative water when
     // the numerical tsunami mesh is inactive.
 
-    if (!tsunamiStatus.active) {
-
-        world.ocean.update(time);
-    }
+    // Streamed ocean meshes share this material even when the central mesh is hidden.
+    world.ocean.update(time);
 
     // Enlarged overhead impact marker.
 
-    impactMap.marker.scale.setScalar(
-
-        impactMap.isActive() ? 5 : 1
-    );
-
-    // Display settlement labels on map.
-
-    world.buildings.labels?.forEach(label => {
-
-        label.visible =
-
-            !menuActive && impactMap.isActive();
-    });
+    impactMap.updateMarker();
 
     // Remove heavy distance fog in overhead views.
 
@@ -639,6 +656,9 @@ function animate() {
 
         tsunami.update(dt);
 
+        // Continue the decorative flash without moving the entry camera.
+        playback.updateImpactEffect(dt);
+
         tsunamiUI.update();
 
         controls.update();
@@ -663,13 +683,10 @@ function animate() {
 
         if (!status.finished) {
 
-            impactTransitionTime = 0;
-
             impactHandled = false;
         }
 
-        // Automatically start tsunami following
-        // a successful ocean impact.
+        // Start damage and water on the same frame as surface contact.
 
         if (
 
@@ -680,23 +697,15 @@ function animate() {
             !impactHandled
         ) {
 
-            impactTransitionTime += dt;
+            impactHandled = true;
 
-            if (impactTransitionTime >= 2) {
+            const started = tsunami.start(status.result);
 
-                impactHandled = true;
-
-                const started = tsunami.start(
-
-                    status.result
-                );
-
-                if (started) {
-
-                    playback.stop();
-
-                    tsunamiUI.show();
-                }
+            if (started) {
+                // Release the entry camera and asteroid, but keep the flash.
+                playback.setImpactRadius(tsunami.getStatus().impact?.craterRadius);
+                playback.stop(true);
+                tsunamiUI.show();
             }
         }
     }
@@ -707,14 +716,48 @@ function animate() {
 
     else {
 
-        impactTransitionTime = 0;
-
+        if (impactHandled) playback.stop();
         impactHandled = false;
 
         controls.update();
     }
 
-    renderer.render(scene, camera);
+    // Keep the same camera-following chunk budget in every playback mode.
+    // The numerical water domain stays fixed; only visual terrain streams.
+    characterMode.update(dt,!menuActive,impactMap.isActive());
+    world.streaming.update(camera, controls.target, true);
+    world.living.update(time);
+    // Apply identical label visibility and screen sizing to all settlements.
+    camera.updateMatrixWorld();
+    const labels = [...(world.buildings.labels ?? []), ...world.streaming.labels];
+    const projected = new THREE.Vector3();
+    const cameraSpace = new THREE.Vector3();
+    const occupied = [];
+    const viewHeight = renderer.domElement.clientHeight || window.innerHeight;
+    const viewWidth = renderer.domElement.clientWidth || window.innerWidth;
+    labels.sort((a,b)=> Number(b.userData.isCity)-Number(a.userData.isCity) || a.position.distanceToSquared(camera.position)-b.position.distanceToSquared(camera.position));
+    for (const label of labels) {
+        label.visible = false;
+        if (menuActive) continue;
+        cameraSpace.copy(label.position).applyMatrix4(camera.matrixWorldInverse);
+        const depth = -cameraSpace.z;
+        if (depth <= 0) continue;
+        projected.copy(label.position).project(camera);
+        if (Math.abs(projected.x)>1 || Math.abs(projected.y)>1 || Math.abs(projected.z)>1) continue;
+        const px = (projected.x+1)*viewWidth/2, py=(1-projected.y)*viewHeight/2;
+        const w=label.userData.isCity?116:96, h=w/4;
+        if (occupied.some(r=>Math.abs(r.x-px)<(r.w+w)/2+8 && Math.abs(r.y-py)<(r.h+h)/2+6)) continue;
+        const unitsPerPixel=2*depth*Math.tan(THREE.MathUtils.degToRad(camera.fov/2))/(viewHeight*camera.zoom);
+        label.scale.set(w*unitsPerPixel,h*unitsPerPixel,1);
+        label.visible=true;
+        occupied.push({x:px,y:py,w,h});
+    }
+    livePhysics.update(!menuActive);
+    liveGraphs.update(!menuActive);
+    simulationAudio.update(menuActive, playback.getStatus(), tsunami.getStatus(), camera);
+    underwaterEffect.update(camera, world.terrain, tsunami, dt, !menuActive && !impactMap.isActive());
+    simulationAudio.render(renderer, scene, camera);
+    graphics.update(now);
 }
 
 const normalFog = scene.fog;

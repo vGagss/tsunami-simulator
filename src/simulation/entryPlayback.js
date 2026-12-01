@@ -123,6 +123,12 @@ export function createEntryPlayback(
 
     scene.add(impactGroup);
 
+    let impactVisualRadius = 1; // World units (km), supplied by the impact solver.
+    function setImpactRadius(radiusMeters) {
+        impactVisualRadius = Math.max(0.001, (Number.isFinite(radiusMeters) ? radiusMeters : 1000) / 1000);
+        flash.scale.setScalar(impactVisualRadius * 0.2);
+        ring.scale.setScalar(impactVisualRadius * 0.5);
+    }
     let impactEffectTime = 0;
 
     let impactEffectActive = false;
@@ -231,7 +237,10 @@ export function createEntryPlayback(
 
             impactPosition.y +
 
-            state.altitude / 1000;
+            state.altitude / 1000 +
+            // Altitude is modeled as clearance above the surface.
+            // Offset the center so the nominal asteroid surface meets the ground.
+            Math.cbrt(3 * state.mass / (4 * Math.PI * runConfig.asteroid.density)) / 1000;
 
         return new THREE.Vector3(
 
@@ -270,7 +279,7 @@ export function createEntryPlayback(
 
         const visualElevation =
 
-            world.terrain.renderElevation(x, z);
+            Math.max(world.terrain.renderElevation(x, z), (world.terrain.waterLevel(x,z) ?? -Infinity)*3/1000);
 
         impactPosition.set(
 
@@ -331,7 +340,7 @@ export function createEntryPlayback(
             asteroidPosition
         ).add(
 
-            new THREE.Vector3(-6, 3, 8)
+            trackingOffset(-6, 3, 8)
         );
 
         camera.lookAt(asteroidPosition);
@@ -358,6 +367,17 @@ export function createEntryPlayback(
 
             controls.update();
         }
+    }
+
+    // Frame the physical rock using the narrower camera field of view.
+    function trackingOffset(x, y, z) {
+        const radius = Math.cbrt(3 * Math.max(0, currentState?.mass ?? 0) /
+            (4 * Math.PI * runConfig.asteroid.density)) / 1000;
+        const vertical = THREE.MathUtils.degToRad(camera.getEffectiveFOV()) / 2;
+        const horizontal = Math.atan(Math.tan(vertical) * camera.aspect);
+        const distance = Math.max(radius * 1.2 + camera.near,
+            radius * 1.65 / Math.sin(Math.min(vertical, horizontal)), camera.near * 3);
+        return new THREE.Vector3(x, y, z).normalize().multiplyScalar(distance);
     }
 
     function updateCamera(dt) {
@@ -392,7 +412,7 @@ export function createEntryPlayback(
 
             ).add(
 
-                new THREE.Vector3(-6, 3, 8)
+                trackingOffset(-6, 3, 8)
             );
 
             targetLook.copy(asteroidPosition);
@@ -409,7 +429,7 @@ export function createEntryPlayback(
 
             ).add(
 
-                new THREE.Vector3(12, 6, 15)
+                trackingOffset(12, 6, 15)
             );
 
             targetLook.copy(
@@ -427,6 +447,13 @@ export function createEntryPlayback(
             blend
         );
 
+        // Smoothing must never leave the camera inside a fast-moving rock.
+        if (!finished) {
+            const offset = targetPosition.clone().sub(targetLook);
+            if (camera.position.distanceTo(targetLook) < offset.length() * 0.95) {
+                camera.position.copy(targetPosition);
+            }
+        }
         camera.lookAt(targetLook);
     }
 
@@ -563,6 +590,14 @@ export function createEntryPlayback(
 
         asteroid?.updateEffects(dt);
 
+        updateImpactEffect(dt);
+
+        updateCamera(dt);
+    }
+
+    // Advance the visual impact independently of entry playback.
+    function updateImpactEffect(realDt) {
+        const dt = Math.min(realDt, 0.1);
         // Decorative impact flash and ring.
         // Not a physical blast or tsunami calculation.
 
@@ -574,7 +609,7 @@ export function createEntryPlayback(
 
             flash.scale.setScalar(
 
-                0.2 + t * 2
+                impactVisualRadius * (0.2 + t * 2)
             );
 
             flashMaterial.opacity = Math.max(
@@ -586,7 +621,7 @@ export function createEntryPlayback(
 
             ring.scale.setScalar(
 
-                0.5 + t * 4
+                impactVisualRadius * (0.5 + t * 4)
             );
 
             ringMaterial.opacity = Math.max(
@@ -604,14 +639,13 @@ export function createEntryPlayback(
             }
         }
 
-        updateCamera(dt);
     }
 
     // ========================================
     // 8. PLAYBACK CONTROLS
     // ========================================
 
-    function stop() {
+    function stop(preserveImpactEffect = false) {
 
         asteroid?.dispose();
 
@@ -627,9 +661,10 @@ export function createEntryPlayback(
 
         paused = false;
 
-        impactEffectActive = false;
-
-        impactGroup.visible = false;
+        if (!preserveImpactEffect) {
+            impactEffectActive = false;
+            impactGroup.visible = false;
+        }
 
         controls.enabled = true;
     }
@@ -661,6 +696,8 @@ export function createEntryPlayback(
             result,
 
             currentState,
+            // Current trajectory position in world kilometres for navigation HUD.
+            worldPosition: result && currentState ? calculatePosition(currentState) : null,
 
             running,
 
@@ -685,6 +722,9 @@ export function createEntryPlayback(
         stop,
 
         update,
+
+        updateImpactEffect,
+        setImpactRadius,
 
         togglePause,
 

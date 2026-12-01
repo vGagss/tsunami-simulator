@@ -30,7 +30,8 @@ export function createTsunamiControls(
         ['inland', 'Inland Penetration'],
 
         ['depth', 'Impact Ocean Depth'],
-        ['impact-energy', 'Impact Energy'],
+        ['impact-energy', 'Asteroid Kinetic Energy at Impact'],
+        ['impact-equivalent', 'Equivalent Number of Hiroshima Bombs'],
         ['requested-energy', 'Requested Wave Energy'],
         ['energy', 'Modeled Wave Energy'],
         ['radius', 'Source Radius'],
@@ -54,6 +55,16 @@ export function createTsunamiControls(
 
         </div>
 
+        <details open class="damage-dashboard">
+            <summary>Live damage & casualties</summary>
+            <p>Educational estimates · currently loaded regions · counts may change as you explore.</p>
+            <div class="damage-total">Structures destroyed <strong id="damage-total">0</strong></div>
+            <table><thead><tr><th>Category</th><th>Damaged / injured</th><th>Destroyed / killed</th></tr></thead><tbody>
+            ${[['Buildings','buildingsDamaged','buildingsDestroyed'],['Houses','housesDamaged','housesDestroyed'],['Vehicles','carsDamaged','carsDestroyed'],['People','peopleInjured','peopleKilled'],['Wildlife','wildlifeInjured','wildlifeKilled']].map(([label,a,b])=>`<tr><th>${label}</th><td id="damage-${a}">0</td><td id="damage-${b}">0</td></tr>`).join('')}
+            </tbody></table>
+            <p>People represented: <strong id="damage-people">0</strong> · Assumed evacuated: <strong id="damage-peopleEvacuated">0</strong><br>Trees destroyed: <strong id="damage-treesDestroyed">0</strong></p>
+        </details>
+        <p class="energy-reference">Energy comparison: 1 Hiroshima equivalent = 15 kt TNT (6.276 × 10¹³ J). Energy only, not equivalent damage.</p>
         <div class="tsunami-readings">
 
             ${readings.map(([id, label]) => `
@@ -117,10 +128,10 @@ export function createTsunamiControls(
 
             <select id="tsunami-wave-scale">
 
-                <option value="1">1x</option>
+                <option value="1" selected>1x</option>
                 <option value="3">3x</option>
                 <option value="5">5x</option>
-                <option value="10" selected>10x</option>
+                <option value="10">10x</option>
                 <option value="25">25x</option>
                 <option value="50">50x</option>
 
@@ -204,11 +215,9 @@ export function createTsunamiControls(
             )
         );
 
-        tsunami.setExaggeration(
-            Number(
-                get('tsunami-wave-scale').value
-            )
-        );
+        // Reset the dropdown and renderer together on each new run.
+        get('tsunami-wave-scale').value = '1';
+        tsunami.setExaggeration(1);
 
         tsunami.setQuality(
             get('tsunami-quality').value
@@ -399,6 +408,18 @@ export function createTsunamiControls(
             `${s.impactEnergy.toExponential(3)} J`
         );
 
+        // Reference yield: 15 kilotons TNT, with 4.184e12 J per kiloton.
+        // Energy equivalence only; this does not imply equivalent damage.
+        const referenceYield = 15 * 4.184e12;
+        const formatEquivalent = (energy) => {
+            if (!Number.isFinite(energy) || energy < 0) return '--';
+            const count = energy / referenceYield;
+            return count === 0 ? '0' : count < 0.01
+                ? count.toExponential(3)
+                : count.toLocaleString('en-US', { maximumFractionDigits: 2 });
+        };
+        setText('impact-equivalent', formatEquivalent(s.impactEnergy));
+
         setText(
             'requested-energy',
             `${s.requestedWaveEnergy
@@ -432,20 +453,44 @@ export function createTsunamiControls(
             `${status.effectiveSpeed.toFixed(1)}x`
         );
 
+        const dashboard=status.impact?.dashboard??{};
+        for(const key of ['buildingsDamaged','buildingsDestroyed','housesDamaged','housesDestroyed','carsDamaged','carsDestroyed','peopleInjured','peopleKilled','wildlifeInjured','wildlifeKilled','people','peopleEvacuated','treesDestroyed'])get(`damage-${key}`).textContent=(dashboard[key]??0).toLocaleString();
+        get('damage-total').textContent=((dashboard.buildingsDestroyed??0)+(dashboard.housesDestroyed??0)).toLocaleString();
         const warning = get('tsunami-warning');
 
-        warning.textContent =
-            'Educational nonlinear water model. ' +
-            'Flooding threshold: 0.1 m. ' +
-            `Offshore visual scale: ` +
-            `${status.verticalExaggeration}x.`;
+       const impact = status.impact;
 
-        if (s.energyLimited) {
+if (impact) {
 
-            warning.textContent +=
-                ' Initial source energy was limited ' +
-                'to avoid removing unavailable water.';
-        }
+    warning.textContent =
+
+        `${impact.type} | Buildings destroyed: ${impact.destroyedBuildings ?? 0} | ` +
+
+        `Estimated crater diameter: ` +
+
+        `${(impact.craterDiameter / 1000)
+            .toFixed(2)} km | ` +
+
+        `Estimated crater depth: ` +
+
+        `${impact.craterDepth.toFixed(1)} m | ` +
+
+        `Water overlap: ` +
+
+        `${(impact.waterFraction * 100)
+            .toFixed(2)}% | ` +
+
+        `Tsunami source: ` +
+
+        `${impact.generatesTsunami
+            ? 'Yes'
+            : 'No'}.` + (impact.domainLimited ? ' Large impact: water domain truncates the source; results are approximate.' : '');
+
+} else {
+
+    warning.textContent =
+        'Educational impact and tsunami model.';
+}
     }
 
     return {

@@ -232,7 +232,7 @@ export function createScienceControls(config) {
         'Diameter (m)',
         config.asteroid,
         'diameter',
-        0.1, 10000, 0.1
+        0.1, 1000000, 0.1
     );
 
     numberField(
