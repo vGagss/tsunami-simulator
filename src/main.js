@@ -2,7 +2,7 @@
 // ============================================
 // TSUNAMI SIMULATOR
 // MAIN RENDERING ENGINE
-// Development Build 0.3
+// Development Build 0.5
 // ============================================
 
 import * as THREE from 'three';
@@ -21,17 +21,27 @@ import { createImpactMap } from
 
     './ui/impactMap.js';
 
+import { createScienceControls } from
+
+    './ui/scienceControls.js';
+
+import { createEntryPlayback } from
+
+    './simulation/entryPlayback.js';
+
+import { createPlaybackControls } from
+
+    './ui/playbackControls.js';
+
 import './style.css';
 
 // ============================================
-// 1. SCENE
+// 1. SCENE AND CAMERA
 // ============================================
 
 const scene = new THREE.Scene();
 
-scene.background = new THREE.Color(
-    0x91b9d2
-);
+scene.background = new THREE.Color(0x91b9d2);
 
 scene.fog = new THREE.Fog(
 
@@ -41,13 +51,6 @@ scene.fog = new THREE.Fog(
 
     750
 );
-
-// ============================================
-// 2. CAMERA
-// ============================================
-
-// Improved near and far clipping distances
-// reduce depth-buffer precision problems.
 
 const camera = new THREE.PerspectiveCamera(
 
@@ -60,17 +63,10 @@ const camera = new THREE.PerspectiveCamera(
     1500
 );
 
-camera.position.set(
-
-    -25,
-
-    8,
-
-    20
-);
+camera.position.set(-25, 8, 20);
 
 // ============================================
-// 3. RENDERER
+// 2. RENDERER
 // ============================================
 
 const renderer = new THREE.WebGLRenderer({
@@ -91,10 +87,7 @@ renderer.setSize(
 
 renderer.setPixelRatio(
 
-    Math.min(
-        window.devicePixelRatio,
-        1.5
-    )
+    Math.min(window.devicePixelRatio, 1.5)
 );
 
 renderer.toneMapping =
@@ -103,15 +96,14 @@ renderer.toneMapping =
 
 renderer.toneMappingExposure = 1.15;
 
-renderer.outputColorSpace =
-
-    THREE.SRGBColorSpace;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
 
 document.getElementById('scene-container')
+
     .appendChild(renderer.domElement);
 
 // ============================================
-// 4. LIGHTING
+// 3. LIGHTING
 // ============================================
 
 const hemisphere = new THREE.HemisphereLight(
@@ -132,19 +124,12 @@ const sunlight = new THREE.DirectionalLight(
     3
 );
 
-sunlight.position.set(
-
-    -100,
-
-    200,
-
-    100
-);
+sunlight.position.set(-100, 200, 100);
 
 scene.add(sunlight);
 
 // ============================================
-// 5. CAMERA CONTROLS
+// 4. CAMERA CONTROLS
 // ============================================
 
 const controls = new OrbitControls(
@@ -171,7 +156,7 @@ controls.enabled = false;
 let menuActive = true;
 
 // ============================================
-// 6. WORLD GENERATION
+// 5. PROCEDURAL WORLD
 // ============================================
 
 let world = createWorld(config);
@@ -180,27 +165,17 @@ scene.add(world.group);
 
 function updateWorldInfo() {
 
-    const info = document.getElementById(
-        'world-info'
-    );
+    const cities = world.buildings.settlements
 
-    const cities =
+        .filter(s => s.type === 'City').length;
 
-        world.buildings.settlements.filter(
+    const towns = world.buildings.settlements
 
-            settlement => settlement.type === 'City'
+        .filter(s => s.type === 'Town').length;
 
-        ).length;
+    document.getElementById('world-info')
 
-    const towns =
-
-        world.buildings.settlements.filter(
-
-            settlement => settlement.type === 'Town'
-
-        ).length;
-
-    info.innerHTML = `
+        .innerHTML = `
 
         World: ${config.world.width} ×
 
@@ -215,20 +190,21 @@ function updateWorldInfo() {
         Buildings:
 
         ${world.buildings.buildingData.length
+
             .toLocaleString()}<br>
 
         Population:
 
         ${config.population.totalPopulation
-            .toLocaleString()}
 
+            .toLocaleString()}
     `;
 }
 
 updateWorldInfo();
 
 // ============================================
-// 7. IMPACT LOCATION SELECTOR
+// 6. IMPACT LOCATION MAP
 // ============================================
 
 const impactMap = createImpactMap(
@@ -251,10 +227,47 @@ impactMap.setOffshoreDistance(100);
 impactMap.marker.visible = false;
 
 // ============================================
-// 8. REGENERATE WORLD
+// 7. SCIENTIFIC CONFIGURATION
+// ============================================
+
+const scienceControls = createScienceControls(
+
+    config
+);
+
+// ============================================
+// 8. ASTEROID PLAYBACK
+// ============================================
+
+const playback = createEntryPlayback(
+
+    scene,
+
+    camera,
+
+    controls,
+
+    config,
+
+    () => world
+);
+
+const playbackUI = createPlaybackControls(
+
+    playback,
+
+    impactMap,
+
+    scienceControls
+);
+
+// ============================================
+// 9. REGENERATE WORLD
 // ============================================
 
 function regenerateWorld(seed) {
+
+    playback.stop();
 
     scene.remove(world.group);
 
@@ -267,6 +280,7 @@ function regenerateWorld(seed) {
     scene.add(world.group);
 
     document.getElementById('world-seed')
+
         .value = config.world.seed;
 
     impactMap.select(
@@ -280,22 +294,26 @@ function regenerateWorld(seed) {
 }
 
 document.getElementById('generate-button')
+
     .addEventListener('click', () => {
 
-        const seed = Math.floor(
+        regenerateWorld(
 
-            Math.random() * 1000000000
+            Math.floor(
+
+                Math.random() * 1000000000
+            )
         );
-
-        regenerateWorld(seed);
     });
 
 document.getElementById('apply-seed')
+
     .addEventListener('click', () => {
 
         const seed = Number(
 
             document.getElementById('world-seed')
+
                 .value
         );
 
@@ -306,7 +324,7 @@ document.getElementById('apply-seed')
     });
 
 // ============================================
-// 9. MAIN MENU
+// 10. MAIN MENU
 // ============================================
 
 const mainMenu =
@@ -318,6 +336,7 @@ const simulationUI =
     document.getElementById('simulation-ui');
 
 document.getElementById('start-button')
+
     .addEventListener('click', () => {
 
         menuActive = false;
@@ -330,10 +349,9 @@ document.getElementById('start-button')
 
         impactMap.marker.visible = true;
 
-        const city = world.buildings.settlements.find(
+        const city = world.buildings.settlements
 
-            settlement => settlement.type === 'City'
-        );
+            .find(s => s.type === 'City');
 
         if (city) {
 
@@ -360,7 +378,14 @@ document.getElementById('start-button')
     });
 
 document.getElementById('back-button')
+
     .addEventListener('click', () => {
+
+        playback.stop();
+
+        playbackUI.hide();
+
+        scienceControls.close();
 
         impactMap.close();
 
@@ -376,22 +401,27 @@ document.getElementById('back-button')
     });
 
 // ============================================
-// 10. IMPACT MAP BUTTONS
+// 11. IMPACT MAP BUTTONS
 // ============================================
 
 document.getElementById('map-button')
+
     .addEventListener('click', () => {
+
+        scienceControls.close();
 
         impactMap.open();
     });
 
 document.getElementById('confirm-impact')
+
     .addEventListener('click', () => {
 
         impactMap.close();
     });
 
 document.getElementById('apply-distance')
+
     .addEventListener('click', () => {
 
         const distance = Number(
@@ -407,30 +437,25 @@ document.getElementById('apply-distance')
     });
 
 // ============================================
-// 11. TEMPORARY MENU PAGES
+// 12. MAIN MENU INFORMATION
 // ============================================
 
 document.getElementById('science-button')
+
     .addEventListener('click', () => {
 
-        alert(
-
-            'The scientific mathematics viewer ' +
-
-            'will be implemented with the physics engine.'
-        );
+        scienceControls.open();
     });
 
 document.getElementById('settings-button')
+
     .addEventListener('click', () => {
 
-        alert(
-
-            'Advanced settings coming soon.'
-        );
+        scienceControls.open();
     });
 
 document.getElementById('about-button')
+
     .addEventListener('click', () => {
 
         alert(
@@ -439,30 +464,60 @@ document.getElementById('about-button')
 
             'Interactive Astronomy Project\n' +
 
-            'Development Build 0.3'
+            'Development Build 0.5'
         );
     });
 
+// Update the displayed version number.
+
+const version = document.querySelector('.version');
+
+if (version) {
+
+    version.textContent =
+
+        'TSUNAMI SIMULATOR | DEVELOPMENT BUILD 0.5';
+}
+
 // ============================================
-// 12. ANIMATION LOOP
+// 13. ANIMATION LOOP
 // ============================================
 
 const startTime = performance.now();
+
+let previousTime = startTime;
 
 function animate() {
 
     requestAnimationFrame(animate);
 
-    const time =
+    const now = performance.now();
 
-        (performance.now() - startTime) / 1000;
+    const time = (now - startTime) / 1000;
 
-    // GPU ocean animation.
+    const dt = Math.min(
+
+        (now - previousTime) / 1000,
+
+        0.1
+    );
+
+    previousTime = now;
+
+    // Animate procedural ocean.
 
     world.ocean.update(time);
 
-    // Show settlement labels in the impact map.
-    // Hide them during cinematic views.
+    const status = playback.getStatus();
+
+    // Large overhead impact marker.
+
+    impactMap.marker.scale.setScalar(
+
+        impactMap.isActive() ? 5 : 1
+    );
+
+    // Settlement labels only appear on the map.
 
     world.buildings.labels.forEach(label => {
 
@@ -471,24 +526,23 @@ function animate() {
             !menuActive && impactMap.isActive();
     });
 
-    // Cinematic coastal city camera.
+    // ========================================
+    // CINEMATIC MAIN MENU
+    // ========================================
 
     if (menuActive) {
 
-        const city = world.buildings.settlements.find(
+        const city = world.buildings.settlements
 
-            settlement => settlement.type === 'City'
-        );
+            .find(s => s.type === 'City');
 
         if (city) {
 
             const angle = time * 0.035;
 
-            const distance = 16;
-
             camera.position.set(
 
-                city.x - distance +
+                city.x - 16 +
 
                 Math.sin(angle) * 5,
 
@@ -512,23 +566,43 @@ function animate() {
         }
     }
 
+    // ========================================
+    // ACTIVE ASTEROID SIMULATION
+    // ========================================
+
+    else if (status.active) {
+
+        playback.update(dt);
+
+        playbackUI.update();
+
+        if (
+
+            playback.getStatus().cameraMode
+
+            === 'free'
+        ) {
+
+            controls.update();
+        }
+    }
+
+    // ========================================
+    // NORMAL WORLD EXPLORATION
+    // ========================================
+
     else {
 
         controls.update();
     }
 
-    renderer.render(
-
-        scene,
-
-        camera
-    );
+    renderer.render(scene, camera);
 }
 
 animate();
 
 // ============================================
-// 13. WINDOW RESIZING
+// 14. WINDOW RESIZING
 // ============================================
 
 window.addEventListener('resize', () => {
@@ -546,37 +620,3 @@ window.addEventListener('resize', () => {
         window.innerHeight
     );
 });
-
-// ============================================
-// BUILD 0.4 - SCIENTIFIC INTERFACE
-// ============================================
-
-import { createScienceControls } from
-    './ui/scienceControls.js';
-
-const scienceControls =
-    createScienceControls(config);
-
-// Enlarge the impact marker on the overhead map.
-// Keep it smaller during close-up exploration.
-
-function updateImpactMarker() {
-
-    const scale = impactMap.isActive()
-        ? 5
-        : 1;
-
-    impactMap.marker.scale.setScalar(scale);
-
-    requestAnimationFrame(updateImpactMarker);
-}
-
-updateImpactMarker();
-
-// Close scientific settings when returning to menu.
-
-document.getElementById('back-button')
-    .addEventListener('click', () => {
-
-        scienceControls.close();
-    });
