@@ -1,252 +1,74 @@
 
 // ============================================
-// 3D TSUNAMI PLAYBACK AND WATER RENDERING
-// Build 0.6B
+// TSUNAMI AND FLOOD PLAYBACK
+// Development Build 0.7
 // ============================================
 
-import * as THREE from 'three';
-
 import {
-
     createTsunamiSolver
-
 } from '../physics/tsunamiSolver.js';
 
+import {
+    createFloodWater
+} from './floodWater.js';
+
 export function createTsunamiPlayback(
-
     scene,
-
     camera,
-
     controls,
-
     config,
-
     getWorld
 ) {
 
     let solver = null;
-    let mesh = null;
+    let water = null;
+
     let active = false;
     let paused = false;
 
     let playbackSpeed = 60;
+    let verticalExaggeration = 10;
 
-    let verticalExaggeration = 25;
+    let quality = 'medium';
 
     let accumulator = 0;
+    let visualTime = 0;
 
+    let simulationWorld = null;
     let previousOceanVisibility = true;
 
-    const deepColor = new THREE.Color(0x17658c);
-    const crestColor = new THREE.Color(0xc7f2ff);
-    const troughColor = new THREE.Color(0x092e50);
-
-    const color = new THREE.Color();
+    let effectiveSpeed = 0;
 
     // ========================================
-    // 1. CREATE WATER GEOMETRY
+    // 1. CREATE WATER RENDERER
     // ========================================
 
-    function createWaterMesh() {
+    function rebuildWater() {
 
-        const geometry = new THREE.PlaneGeometry(
+        if (!solver || !simulationWorld) return;
 
-            solver.width / 1000,
+        if (water) {
 
-            solver.length / 1000,
+            scene.remove(water.mesh);
 
-            solver.nx - 1,
-
-            solver.nz - 1
-        );
-
-        geometry.rotateX(-Math.PI / 2);
-
-        const indices = [];
-
-        // Only create triangles over water.
-        // Prevents ocean geometry covering dry land.
-
-        for (let z = 0; z < solver.nz - 1; z++) {
-
-            for (let x = 0; x < solver.nx - 1; x++) {
-
-                const a = z * solver.nx + x;
-                const b = a + 1;
-                const c = a + solver.nx;
-                const d = c + 1;
-
-                if (
-
-                    solver.wet[a] &&
-
-                    solver.wet[c] &&
-
-                    solver.wet[b]
-                ) {
-
-                    indices.push(a, c, b);
-                }
-
-                if (
-
-                    solver.wet[b] &&
-
-                    solver.wet[c] &&
-
-                    solver.wet[d]
-                ) {
-
-                    indices.push(b, c, d);
-                }
-            }
+            water.dispose();
         }
 
-        geometry.setIndex(indices);
-
-        const colors = new Float32Array(
-
-            solver.nx * solver.nz * 3
+        water = createFloodWater(
+            solver,
+            simulationWorld.terrain,
+            quality
         );
 
-        geometry.setAttribute(
-
-            'color',
-
-            new THREE.BufferAttribute(colors, 3)
+        water.setExaggeration(
+            verticalExaggeration
         );
 
-        const material = new THREE.MeshStandardMaterial({
-
-            vertexColors: true,
-
-            roughness: 0.35,
-
-            metalness: 0.15,
-
-            side: THREE.DoubleSide,
-
-            // Reduce depth-buffer conflicts.
-
-            polygonOffset: true,
-
-            polygonOffsetFactor: -1,
-
-            polygonOffsetUnits: -1
-        });
-
-        mesh = new THREE.Mesh(
-
-            geometry,
-
-            material
-        );
-
-        mesh.frustumCulled = false;
-
-        scene.add(mesh);
+        scene.add(water.mesh);
     }
 
     // ========================================
-    // 2. UPDATE WATER SURFACE
-    // ========================================
-
-    function updateMesh() {
-
-        if (!mesh || !solver) return;
-
-        const positions =
-
-            mesh.geometry.attributes.position;
-
-        const colors =
-
-            mesh.geometry.attributes.color;
-
-        const stats = solver.getStats();
-
-        const colorScale = Math.max(
-
-            1,
-
-            stats.amplitude * 0.25
-        );
-
-        for (let i = 0; i < positions.count; i++) {
-
-            const displacement = solver.surface[i];
-
-            // Convert meters into world kilometers.
-            // Exaggeration affects rendering only.
-
-            let y =
-
-                displacement *
-
-                verticalExaggeration / 1000;
-
-            // Prevent exaggerated troughs from
-            // visually cutting through the seabed.
-
-            y = Math.max(
-
-                y,
-
-                -solver.depth[i] / 1000 + 0.003
-            );
-
-            positions.setY(i, y + 0.003);
-
-            const strength = Math.min(
-
-                1,
-
-                Math.abs(displacement) / colorScale
-            );
-
-            color.copy(deepColor);
-
-            if (displacement >= 0) {
-
-                color.lerp(
-
-                    crestColor,
-
-                    strength
-                );
-            }
-
-            else {
-
-                color.lerp(
-
-                    troughColor,
-
-                    strength
-                );
-            }
-
-            colors.setXYZ(
-
-                i,
-
-                color.r,
-
-                color.g,
-
-                color.b
-            );
-        }
-
-        positions.needsUpdate = true;
-        colors.needsUpdate = true;
-
-        mesh.geometry.computeVertexNormals();
-    }
-
-    // ========================================
-    // 3. START TSUNAMI SIMULATION
+    // 2. START SIMULATION
     // ========================================
 
     function start(impactResult) {
@@ -256,153 +78,136 @@ export function createTsunamiPlayback(
         const world = getWorld();
 
         const elevation = world.terrain.elevation(
-
             config.impactLocation.x,
-
             config.impactLocation.z
         );
 
-        // Only generate a direct-impact tsunami
-        // when the asteroid reaches the ocean.
-
         if (
-
             !impactResult?.reachedSurface ||
-
             elevation >= 0 ||
-
-            !Number.isFinite(impactResult.impactEnergy) ||
-
+            !Number.isFinite(
+                impactResult.impactEnergy
+            ) ||
             impactResult.impactEnergy <= 0
         ) {
 
             return false;
         }
 
+        simulationWorld = world;
+
         solver = createTsunamiSolver(
-
             structuredClone(config),
-
             world.terrain,
-
             impactResult
         );
 
-        if (solver.getStats().initialWaveEnergy <= 0) {
+        if (
+            solver.getStats().initialWaveEnergy <= 0
+        ) {
 
             solver = null;
+            simulationWorld = null;
 
             return false;
         }
 
-        // Hide the decorative ocean to prevent
-        // two overlapping water surfaces.
-
         previousOceanVisibility =
-
             world.ocean.mesh.visible;
 
+        rebuildWater();
+
+        // Only one ocean surface is visible.
+
         world.ocean.mesh.visible = false;
-
-        createWaterMesh();
-
-        updateMesh();
 
         active = true;
         paused = false;
 
         accumulator = 0;
+        visualTime = 0;
 
-        // Position the camera above the impact.
-
-        const x = config.impactLocation.x;
-        const z = config.impactLocation.z;
-
-        camera.position.set(
-
-            x - 35,
-
-            35,
-
-            z + 45
-        );
-
-        controls.enabled = true;
-
-        controls.target.set(x, 0, z);
-
-        controls.update();
+        impactView();
 
         return true;
     }
 
     // ========================================
-    // 4. SIMULATION PLAYBACK
+    // 3. ADVANCE SIMULATION
     // ========================================
 
     function update(realDt) {
 
-        if (!active || paused || !solver) return;
+        if (!active || !solver || !water) return;
 
-        accumulator +=
+        if (paused) return;
 
-            realDt * playbackSpeed;
+        visualTime += realDt;
 
-        // Limit work per rendered frame to avoid
-        // freezing slower computers.
+        water.updateTime(visualTime);
+
+        accumulator += realDt * playbackSpeed;
+
+        const frameStart = performance.now();
 
         let steps = 0;
+        let simulatedTime = 0;
+
+        // Restrict numerical work per frame.
+        // This helps prevent browser freezing.
 
         while (
-
             accumulator >= solver.dt &&
-
-            steps < 8
+            steps < 8 &&
+            performance.now() - frameStart < 18
         ) {
 
-            solver.step();
+            const advanced = solver.step();
 
-            accumulator -= solver.dt;
+            accumulator = Math.max(
+                0,
+                accumulator - advanced
+            );
+
+            simulatedTime += advanced;
 
             steps++;
         }
 
-        if (steps === 8) {
-
-            accumulator = Math.min(
-
-                accumulator,
-
-                solver.dt * 8
-            );
-        }
+        accumulator = Math.min(
+            accumulator,
+            solver.dt * 8
+        );
 
         if (steps > 0) {
 
-            updateMesh();
+            water.updateData();
         }
+
+        const measuredSpeed =
+            simulatedTime / Math.max(realDt, 0.001);
+
+        effectiveSpeed =
+            effectiveSpeed * 0.95 +
+            measuredSpeed * 0.05;
     }
 
     // ========================================
-    // 5. CAMERA MODES
+    // 4. CAMERA MODES
     // ========================================
 
     function overheadView() {
 
         camera.position.set(
-
             0,
-
             Math.max(
-
                 config.world.width,
-
                 config.world.length
-
-            ) * 1.2,
-
+            ) * 1.35,
             0.01
         );
+
+        controls.enabled = true;
 
         controls.target.set(0, 0, 0);
 
@@ -415,21 +220,69 @@ export function createTsunamiPlayback(
         const z = config.impactLocation.z;
 
         camera.position.set(
-
-            x - 25,
-
-            12,
-
-            z + 25
+            x - 30,
+            20,
+            z + 35
         );
+
+        controls.enabled = true;
 
         controls.target.set(x, 0, z);
 
         controls.update();
     }
 
+    function coastalView() {
+
+        const world = getWorld();
+
+        const cities =
+            world.buildings.settlements.filter(
+                s => s.type === 'City'
+            );
+
+        const impact = config.impactLocation;
+
+        cities.sort((a, b) => {
+
+            const da = Math.hypot(
+                a.x - impact.x,
+                a.z - impact.z
+            );
+
+            const db = Math.hypot(
+                b.x - impact.x,
+                b.z - impact.z
+            );
+
+            return da - db;
+        });
+
+        const city = cities[0];
+
+        const z = city?.z ?? impact.z;
+
+        const coast = world.terrain.coastline(z);
+
+        camera.position.set(
+            coast - 12,
+            6,
+            z + 10
+        );
+
+        controls.target.set(
+            city?.x ?? coast,
+            0.5,
+            z
+        );
+
+        controls.enabled = true;
+
+        controls.update();
+    }
+
     // ========================================
-    // 6. PLAYBACK SETTINGS
+    // 5. PLAYBACK SETTINGS
     // ========================================
 
     function togglePause() {
@@ -441,92 +294,115 @@ export function createTsunamiPlayback(
 
     function setSpeed(value) {
 
+        if (!Number.isFinite(value)) return;
+
         playbackSpeed = Math.max(
-
             1,
-
             Math.min(600, value)
         );
     }
 
     function setExaggeration(value) {
 
+        if (!Number.isFinite(value)) return;
+
         verticalExaggeration = Math.max(
-
             1,
-
-            Math.min(100, value)
+            Math.min(50, value)
         );
 
-        updateMesh();
+        water?.setExaggeration(
+            verticalExaggeration
+        );
+    }
+
+    function setQuality(value) {
+
+        if (
+            !['low', 'medium', 'high']
+                .includes(value)
+        ) return;
+
+        if (quality === value) return;
+
+        quality = value;
+
+        if (active) {
+
+            rebuildWater();
+        }
     }
 
     // ========================================
-    // 7. CLEAN UP SIMULATION
+    // 6. CLEANUP
     // ========================================
 
     function stop() {
 
-        if (mesh) {
+        if (water) {
 
-            scene.remove(mesh);
+            scene.remove(water.mesh);
 
-            mesh.geometry.dispose();
+            water.dispose();
 
-            mesh.material.dispose();
-
-            mesh = null;
+            water = null;
         }
 
-        if (active) {
+        if (simulationWorld) {
 
-            getWorld().ocean.mesh.visible =
-
+            simulationWorld.ocean.mesh.visible =
                 previousOceanVisibility;
         }
 
         solver = null;
+        simulationWorld = null;
 
         active = false;
         paused = false;
 
         accumulator = 0;
+        effectiveSpeed = 0;
     }
+
+    // ========================================
+    // 7. LIVE STATUS
+    // ========================================
 
     function getStatus() {
 
         return {
-
             active,
-
             paused,
-
             playbackSpeed,
-
+            effectiveSpeed,
             verticalExaggeration,
-
+            quality,
             stats: solver?.getStats() ?? null
         };
     }
 
+    // Used by future building damage calculations.
+
+    function sampleWater(x, z) {
+
+        return solver?.sampleWater(
+            x * 1000,
+            z * 1000
+        ) ?? null;
+    }
+
     return {
-
         start,
-
         stop,
-
         update,
-
         togglePause,
-
         setSpeed,
-
         setExaggeration,
-
+        setQuality,
         overheadView,
-
         impactView,
-
+        coastalView,
+        sampleWater,
         getStatus
     };
 }

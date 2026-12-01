@@ -1,7 +1,7 @@
 
 /* ============================================
-   TSUNAMI SIMULATION INTERFACE
-   Build 0.6B
+   TSUNAMI AND COASTAL FLOODING INTERFACE
+   Build 0.7
    ============================================ */
 
 #tsunami-hud {
@@ -9,25 +9,22 @@
     position: fixed;
 
     top: 20px;
-
     left: 20px;
 
-    width: 320px;
+    width: 335px;
 
     max-width: calc(100vw - 40px);
-
-    max-height: 78vh;
+    max-height: 76vh;
 
     overflow-y: auto;
 
-    padding: 20px;
+    padding: 18px;
 
     z-index: 46;
 
     background: rgba(7, 18, 29, 0.94);
 
     border: 1px solid #ffffff30;
-
     border-radius: 8px;
 
     backdrop-filter: blur(12px);
@@ -44,9 +41,9 @@
 
 .tsunami-heading h2 {
 
-    font-size: 21px;
+    font-size: 20px;
 
-    margin: 10px 0 18px;
+    margin: 10px 0 15px;
 }
 
 .tsunami-readings > div {
@@ -54,12 +51,11 @@
     display: flex;
 
     justify-content: space-between;
-
     align-items: center;
 
-    gap: 10px;
+    gap: 12px;
 
-    padding: 12px 0;
+    padding: 10px 0;
 
     border-bottom: 1px solid #ffffff15;
 }
@@ -77,7 +73,24 @@
 
     font-size: 13px;
 
+    text-align: right;
+
     font-variant-numeric: tabular-nums;
+}
+
+/* Highlight coastal flooding measurements. */
+
+.tsunami-readings > div:nth-child(n+5):nth-child(-n+9) {
+
+    background: #ffffff05;
+
+    padding-left: 8px;
+    padding-right: 8px;
+}
+
+.tsunami-readings > div:nth-child(n+5):nth-child(-n+9) strong {
+
+    color: #8ddaff;
 }
 
 #tsunami-warning {
@@ -88,50 +101,16 @@
 
     color: #ffb366;
 
-    margin: 15px 0;
+    margin-top: 15px;
 }
 
-/* Wave color legend */
-
-.tsunami-legend {
-
-    display: flex;
-
-    flex-direction: column;
-
-    gap: 5px;
-
-    font-size: 10px;
-
-    color: #b4cfdf;
-}
-
-.tsunami-legend > div {
-
-    height: 8px;
-
-    border-radius: 4px;
-
-    background: linear-gradient(
-
-        to right,
-
-        #092e50,
-
-        #17658c,
-
-        #c7f2ff
-    );
-}
-
-/* Playback controls */
+/* Bottom playback toolbar. */
 
 #tsunami-toolbar {
 
     position: fixed;
 
     bottom: 20px;
-
     left: 50%;
 
     transform: translateX(-50%);
@@ -139,23 +118,23 @@
     display: flex;
 
     justify-content: center;
-
     align-items: center;
 
     flex-wrap: wrap;
 
-    gap: 12px;
+    gap: 10px;
+
+    width: max-content;
 
     max-width: calc(100vw - 30px);
 
-    padding: 15px;
+    padding: 12px;
 
     z-index: 46;
 
     background: rgba(7, 18, 29, 0.94);
 
     border: 1px solid #ffffff30;
-
     border-radius: 8px;
 
     backdrop-filter: blur(12px);
@@ -163,7 +142,9 @@
 
 #tsunami-toolbar button {
 
-    padding: 12px 16px;
+    padding: 10px 12px;
+
+    font-size: 12px;
 
     text-align: center;
 
@@ -199,15 +180,25 @@
     border-radius: 4px;
 }
 
+#tsunami-coastal-view {
+
+    background: #245879;
+}
+
+#tsunami-exit {
+
+    background: #643c3c;
+}
+
 @media (max-width: 700px) {
 
     #tsunami-hud {
 
         width: 230px;
 
-        max-height: 55vh;
+        max-height: 50vh;
 
-        padding: 14px;
+        padding: 12px;
     }
 
     #tsunami-toolbar {
@@ -215,5 +206,12 @@
         width: calc(100vw - 30px);
 
         gap: 6px;
+    }
+
+    #tsunami-toolbar button {
+
+        padding: 8px;
+
+        font-size: 10px;
     }
 }

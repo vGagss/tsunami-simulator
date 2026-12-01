@@ -1,24 +1,47 @@
 
 // ============================================
-// TSUNAMI SIMULATION INTERFACE
-// Build 0.6B
+// TSUNAMI AND FLOOD CONTROL INTERFACE
+// Development Build 0.7
 // ============================================
 
 import './tsunamiControls.css';
 
 export function createTsunamiControls(
-
     tsunami,
-
     playbackUI,
-
     impactMap
 ) {
+
+    // ========================================
+    // 1. SCIENTIFIC MEASUREMENTS
+    // ========================================
+
+    const readings = [
+
+        ['time', 'Elapsed Time'],
+        ['height', 'Maximum Surface Rise'],
+        ['distance', 'Disturbance Distance'],
+        ['speed', 'Maximum Still-Water Wave Speed'],
+
+        ['flood-area', 'Total Area Ever Flooded'],
+        ['current-area', 'Currently Flooded Area'],
+        ['flood-depth', 'Maximum Flood Depth'],
+        ['runup', 'Maximum Run-up Elevation'],
+        ['inland', 'Inland Penetration'],
+
+        ['depth', 'Impact Ocean Depth'],
+        ['impact-energy', 'Impact Energy'],
+        ['requested-energy', 'Requested Wave Energy'],
+        ['energy', 'Modeled Wave Energy'],
+        ['radius', 'Source Radius'],
+        ['dt', 'Numerical Time Step'],
+        ['grid', 'Numerical Grid Cells'],
+        ['actual-speed', 'Effective Playback Speed']
+    ];
 
     const panel = document.createElement('div');
 
     panel.id = 'tsunami-hud';
-
     panel.className = 'hidden';
 
     panel.innerHTML = `
@@ -27,98 +50,48 @@ export function createTsunamiControls(
 
             <span>LIVE OCEAN SIMULATION</span>
 
-            <h2>Tsunami Propagation</h2>
+            <h2>Tsunami & Coastal Flooding</h2>
 
         </div>
 
         <div class="tsunami-readings">
 
-            <div>
-                <span>Elapsed Time</span>
-                <strong id="tsunami-time">0 s</strong>
-            </div>
+            ${readings.map(([id, label]) => `
 
-            <div>
-                <span>Maximum Surface Rise</span>
-                <strong id="tsunami-height">0 m</strong>
-            </div>
+                <div>
 
-            <div>
-                <span>Disturbance Distance</span>
-                <strong id="tsunami-distance">0 km</strong>
-            </div>
+                    <span>${label}</span>
 
-            <div>
-                <span>Maximum Wave Speed</span>
-                <strong id="tsunami-speed">0 km/h</strong>
-            </div>
+                    <strong id="tsunami-${id}">
+                        --
+                    </strong>
 
-            <div>
-                <span>Impact Ocean Depth</span>
-                <strong id="tsunami-depth">0 m</strong>
-            </div>
+                </div>
 
-            <div>
-                <span>Impact Energy</span>
-                <strong id="tsunami-impact-energy">0 J</strong>
-            </div>
-
-            <div>
-                <span>Requested Wave Energy</span>
-                <strong id="tsunami-requested-energy">0 J</strong>
-            </div>
-
-            <div>
-                <span>Modeled Wave Energy</span>
-                <strong id="tsunami-energy">0 J</strong>
-            </div>
-
-            <div>
-                <span>Source Radius</span>
-                <strong id="tsunami-radius">0 km</strong>
-            </div>
-
-            <div>
-                <span>Numerical Time Step</span>
-                <strong id="tsunami-dt">0 s</strong>
-            </div>
-
-            <div>
-                <span>Grid Resolution</span>
-                <strong id="tsunami-grid">0</strong>
-            </div>
+            `).join('')}
 
         </div>
 
         <div id="tsunami-warning"></div>
-
-        <div class="tsunami-legend">
-
-            <span>Wave trough</span>
-
-            <div></div>
-
-            <span>Wave crest</span>
-
-        </div>
 
     `;
 
     document.body.appendChild(panel);
 
     // ========================================
-    // PLAYBACK TOOLBAR
+    // 2. PLAYBACK TOOLBAR
     // ========================================
 
     const toolbar = document.createElement('div');
 
     toolbar.id = 'tsunami-toolbar';
-
     toolbar.className = 'hidden';
 
     toolbar.innerHTML = `
 
-        <button id="tsunami-pause">Pause</button>
+        <button id="tsunami-pause">
+            Pause
+        </button>
 
         <label>
 
@@ -127,17 +100,11 @@ export function createTsunamiControls(
             <select id="tsunami-playback-speed">
 
                 <option value="1">1x</option>
-
                 <option value="10">10x</option>
-
                 <option value="30">30x</option>
-
                 <option value="60" selected>60x</option>
-
                 <option value="120">120x</option>
-
                 <option value="300">300x</option>
-
                 <option value="600">600x</option>
 
             </select>
@@ -146,92 +113,105 @@ export function createTsunamiControls(
 
         <label>
 
-            Visual Wave Scale
+            Offshore Wave Scale
 
             <select id="tsunami-wave-scale">
 
-                <option value="1">Actual Scale</option>
-
+                <option value="1">1x</option>
+                <option value="3">3x</option>
                 <option value="5">5x</option>
-
-                <option value="10">10x</option>
-
-                <option value="25" selected>25x</option>
-
+                <option value="10" selected>10x</option>
+                <option value="25">25x</option>
                 <option value="50">50x</option>
 
-                <option value="100">100x</option>
+            </select>
+
+        </label>
+
+        <label>
+
+            Water Graphics
+
+            <select id="tsunami-quality">
+
+                <option value="low">Low</option>
+
+                <option value="medium" selected>
+                    Medium
+                </option>
+
+                <option value="high">High</option>
 
             </select>
 
         </label>
 
         <button id="tsunami-overhead">
-
             Overhead Map
-
         </button>
 
         <button id="tsunami-impact-view">
-
             Impact View
+        </button>
 
+        <button id="tsunami-coastal-view">
+            Coastal View
+        </button>
+
+        <button id="tsunami-hide-readings">
+            Hide Data
         </button>
 
         <button id="tsunami-exit">
-
             Exit Simulation
-
         </button>
 
     `;
 
     document.body.appendChild(toolbar);
 
+    const get = id => document.getElementById(id);
+
     // ========================================
-    // SHOW AND HIDE INTERFACE
+    // 3. SHOW AND HIDE INTERFACE
     // ========================================
 
     function show() {
 
-        document.getElementById('entry-hud')
+        get('entry-hud')
+            ?.classList.add('hidden');
 
-            .classList.add('hidden');
+        get('entry-toolbar')
+            ?.classList.add('hidden');
 
-        document.getElementById('entry-toolbar')
-
-            .classList.add('hidden');
+        get('simulation-ui')
+            ?.classList.add('hidden');
 
         panel.classList.remove('hidden');
-
         toolbar.classList.remove('hidden');
 
-        document.getElementById('tsunami-pause')
+        impactMap.marker.visible = false;
 
-            .textContent = 'Pause';
+        get('tsunami-pause').textContent =
+            'Pause';
+
+        get('tsunami-hide-readings').textContent =
+            'Hide Data';
 
         tsunami.setSpeed(
-
             Number(
-
-                document.getElementById(
-
-                    'tsunami-playback-speed'
-
-                ).value
+                get('tsunami-playback-speed').value
             )
         );
 
         tsunami.setExaggeration(
-
             Number(
-
-                document.getElementById(
-
-                    'tsunami-wave-scale'
-
-                ).value
+                get('tsunami-wave-scale').value
             )
+        );
+
+        tsunami.setQuality(
+            get('tsunami-quality').value
         );
 
         update();
@@ -245,62 +225,72 @@ export function createTsunamiControls(
     }
 
     // ========================================
-    // BUTTON EVENTS
+    // 4. BUTTON EVENTS
     // ========================================
 
-    document.getElementById('tsunami-pause')
-
+    get('tsunami-pause')
         .addEventListener('click', event => {
 
-            const paused = tsunami.togglePause();
-
-            event.target.textContent = paused
-
-                ? 'Resume'
-
-                : 'Pause';
+            event.target.textContent =
+                tsunami.togglePause()
+                    ? 'Resume'
+                    : 'Pause';
         });
 
-    document.getElementById('tsunami-playback-speed')
-
+    get('tsunami-playback-speed')
         .addEventListener('change', event => {
 
             tsunami.setSpeed(
-
                 Number(event.target.value)
             );
         });
 
-    document.getElementById('tsunami-wave-scale')
-
+    get('tsunami-wave-scale')
         .addEventListener('change', event => {
 
             tsunami.setExaggeration(
-
                 Number(event.target.value)
             );
         });
 
-    document.getElementById('tsunami-overhead')
+    get('tsunami-quality')
+        .addEventListener('change', event => {
 
+            tsunami.setQuality(
+                event.target.value
+            );
+        });
+
+    get('tsunami-overhead')
         .addEventListener(
-
             'click',
-
             tsunami.overheadView
         );
 
-    document.getElementById('tsunami-impact-view')
-
+    get('tsunami-impact-view')
         .addEventListener(
-
             'click',
-
             tsunami.impactView
         );
 
-    document.getElementById('tsunami-exit')
+    get('tsunami-coastal-view')
+        .addEventListener(
+            'click',
+            tsunami.coastalView
+        );
 
+    get('tsunami-hide-readings')
+        .addEventListener('click', event => {
+
+            panel.classList.toggle('hidden');
+
+            event.target.textContent =
+                panel.classList.contains('hidden')
+                    ? 'Show Data'
+                    : 'Hide Data';
+        });
+
+    get('tsunami-exit')
         .addEventListener('click', () => {
 
             tsunami.stop();
@@ -309,136 +299,158 @@ export function createTsunamiControls(
 
             playbackUI.hide();
 
+            get('simulation-ui')
+                ?.classList.remove('hidden');
+
             impactMap.marker.visible = true;
         });
 
     // ========================================
-    // UPDATE SCIENTIFIC READINGS
+    // 5. UPDATE LIVE READINGS
     // ========================================
 
     function setText(id, value) {
 
-        document.getElementById(id)
-
-            .textContent = value;
+        get(`tsunami-${id}`).textContent = value;
     }
+
+    let lastUpdate = 0;
 
     function update() {
 
         const status = tsunami.getStatus();
-
         const s = status.stats;
 
         if (!status.active || !s) return;
 
+        // Update the DOM only ten times per second.
+
+        const now = performance.now();
+
+        if (now - lastUpdate < 100) return;
+
+        lastUpdate = now;
+
         const hours = Math.floor(s.time / 3600);
 
         const minutes = Math.floor(
-
             (s.time % 3600) / 60
         );
 
         const seconds = Math.floor(s.time % 60);
 
         setText(
-
-            'tsunami-time',
-
+            'time',
             `${hours}h ${minutes}m ${seconds}s`
         );
 
         setText(
-
-            'tsunami-height',
-
+            'height',
             `${s.peakHeight.toFixed(2)} m`
         );
 
         setText(
-
-            'tsunami-distance',
-
-            `${(s.maximumDistance / 1000).toFixed(2)} km`
+            'distance',
+            `${(s.maximumDistance / 1000)
+                .toFixed(2)} km`
         );
 
         setText(
-
-            'tsunami-speed',
-
-            `${(s.maximumSpeed * 3.6).toFixed(1)} km/h`
+            'speed',
+            `${(s.maximumSpeed * 3.6)
+                .toFixed(1)} km/h`
         );
 
         setText(
+            'flood-area',
+            `${(s.floodedArea / 1e6)
+                .toFixed(2)} km²`
+        );
 
-            'tsunami-depth',
+        setText(
+            'current-area',
+            `${(s.currentFloodedArea / 1e6)
+                .toFixed(2)} km²`
+        );
 
+        setText(
+            'flood-depth',
+            `${s.peakFloodDepth.toFixed(2)} m`
+        );
+
+        setText(
+            'runup',
+            `${s.maximumRunup.toFixed(2)} m`
+        );
+
+        setText(
+            'inland',
+            `${(s.maximumInlandDistance / 1000)
+                .toFixed(2)} km`
+        );
+
+        setText(
+            'depth',
             `${s.impactDepth.toFixed(1)} m`
         );
 
         setText(
-
-            'tsunami-impact-energy',
-
+            'impact-energy',
             `${s.impactEnergy.toExponential(3)} J`
         );
 
         setText(
-
-            'tsunami-requested-energy',
-
-            `${s.requestedWaveEnergy.toExponential(3)} J`
+            'requested-energy',
+            `${s.requestedWaveEnergy
+                .toExponential(3)} J`
         );
 
         setText(
-
-            'tsunami-energy',
-
-            `${s.initialWaveEnergy.toExponential(3)} J`
+            'energy',
+            `${s.initialWaveEnergy
+                .toExponential(3)} J`
         );
 
         setText(
-
-            'tsunami-radius',
-
-            `${(s.sourceRadius / 1000).toFixed(2)} km`
+            'radius',
+            `${(s.sourceRadius / 1000)
+                .toFixed(2)} km`
         );
 
         setText(
-
-            'tsunami-dt',
-
+            'dt',
             `${s.dt.toFixed(3)} s`
         );
 
         setText(
-
-            'tsunami-grid',
-
+            'grid',
             s.gridCells.toLocaleString()
         );
 
-        const warning = document.getElementById(
-
-            'tsunami-warning'
+        setText(
+            'actual-speed',
+            `${status.effectiveSpeed.toFixed(1)}x`
         );
 
-        warning.textContent = s.energyLimited
+        const warning = get('tsunami-warning');
 
-            ? 'Source energy reduced to respect the linear wave approximation.'
+        warning.textContent =
+            'Educational nonlinear water model. ' +
+            'Flooding threshold: 0.1 m. ' +
+            `Offshore visual scale: ` +
+            `${status.verticalExaggeration}x.`;
 
-            : 'Educational shallow-water model. Inland flooding is not enabled.';
+        if (s.energyLimited) {
 
-        warning.textContent +=
-
-            ` Visual height scale: ${status.verticalExaggeration}x.`;
+            warning.textContent +=
+                ' Initial source energy was limited ' +
+                'to avoid removing unavailable water.';
+        }
     }
 
     return {
-
         show,
-
         hide,
-
         update
     };
 }

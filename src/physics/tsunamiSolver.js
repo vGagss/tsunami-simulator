@@ -1,10 +1,16 @@
 
 // ============================================
-// NUMERICAL TSUNAMI PHYSICS SOLVER
-// Build 0.6B
+// NONLINEAR SHALLOW-WATER TSUNAMI SOLVER
+// Development Build 0.7
 //
-// Linearized shallow-water equations.
-// All scientific calculations use SI units.
+// Finite-volume water flow with:
+// - Wetting and drying
+// - Hydrostatic reconstruction
+// - Rusanov numerical flux
+// - Adaptive CFL time step
+// - Coastal inundation measurements
+//
+// All physical calculations use SI units.
 // ============================================
 
 export function createTsunamiSolver(
@@ -14,67 +20,86 @@ export function createTsunamiSolver(
 ) {
 
     // ========================================
-    // 1. SIMULATION GRID
+    // 1. NUMERICAL GRID
     // ========================================
 
-    const nx = 201;
-    const nz = 201;
-
+    const nx = 401;
+    const nz = 401;
     const count = nx * nz;
 
     const width = config.world.width * 1000;
     const length = config.world.length * 1000;
 
-    const dx = width / (nx - 1);
-    const dz = length / (nz - 1);
+    const dx = width / nx;
+    const dz = length / nz;
 
     const cellArea = dx * dz;
 
     const gravity = config.planet.gravity;
     const density = config.ocean.density;
 
-    // Seabed depth and surface displacement.
+    const dryTolerance = 0.001;
+    const floodThreshold = 0.1;
 
-    const depth = new Float64Array(count);
+    // Bed elevation and conserved quantities.
+
+    const bed = new Float64Array(count);
+
+    const H = new Float64Array(count);
+    const HU = new Float64Array(count);
+    const HV = new Float64Array(count);
+
+    // Time derivatives.
+
+    const dH = new Float64Array(count);
+    const dHU = new Float64Array(count);
+    const dHV = new Float64Array(count);
+
+    // Rendering and measurement arrays.
+
     const surface = new Float64Array(count);
-    const nextSurface = new Float64Array(count);
-
-    // Horizontal water velocities at cell faces.
-
-    const velocityX = new Float64Array(count);
-    const velocityZ = new Float64Array(count);
-
-    const maximumHeight = new Float64Array(count);
+    const depth = new Float64Array(count);
 
     const wet = new Uint8Array(count);
+    const land = new Uint8Array(count);
+
+    const maximumHeight = new Float64Array(count);
+    const maximumFloodDepth = new Float64Array(count);
+    const inlandDistance = new Float64Array(count);
 
     const damping = new Float64Array(count);
-
-    let maximumDepth = 0;
-    let time = 0;
-    let peakHeight = 0;
-    let maximumDistance = 0;
 
     const impactX = config.impactLocation.x * 1000;
     const impactZ = config.impactLocation.z * 1000;
 
-    function index(x, z) {
+    let time = 0;
+    let dt = 1;
 
+    let maximumDepth = 0;
+    let maximumSpeed = 0;
+    let peakHeight = 0;
+    let maximumDistance = 0;
+
+    let floodedArea = 0;
+    let currentFloodedArea = 0;
+    let peakFloodDepth = 0;
+    let maximumRunup = 0;
+    let maximumInlandDistance = 0;
+
+    function index(x, z) {
         return z * nx + x;
     }
 
     function worldX(x) {
-
-        return -width / 2 + x * dx;
+        return -width / 2 + (x + 0.5) * dx;
     }
 
     function worldZ(z) {
-
-        return -length / 2 + z * dz;
+        return -length / 2 + (z + 0.5) * dz;
     }
 
     // ========================================
-    // 2. SAMPLE PROCEDURAL BATHYMETRY
+    // 2. INITIAL TERRAIN AND STILL WATER
     // ========================================
 
     for (let z = 0; z < nz; z++) {
@@ -83,134 +108,95 @@ export function createTsunamiSolver(
 
             const i = index(x, z);
 
-            const elevation = terrain.elevation(
+            const wx = worldX(x) / 1000;
+            const wz = worldZ(z) / 1000;
 
-                worldX(x) / 1000,
+            bed[i] = terrain.elevation(wx, wz);
 
-                worldZ(z) / 1000
-            );
+            depth[i] = Math.max(0, -bed[i]);
 
-            depth[i] = Math.max(0, -elevation);
+            H[i] = depth[i];
 
-            wet[i] = depth[i] > 1 ? 1 : 0;
+            land[i] = bed[i] >= 0 ? 1 : 0;
+
+            wet[i] = H[i] > dryTolerance ? 1 : 0;
 
             maximumDepth = Math.max(
-
                 maximumDepth,
-
                 depth[i]
             );
 
-            // Absorbing boundary approximation.
-            // Reduces artificial reflections at map edges.
+            // Approximate inland distance measured
+            // horizontally from the local coastline.
+
+            inlandDistance[i] = Math.max(
+                0,
+                (wx - terrain.coastline(wz)) * 1000
+            );
+
+            // Boundary damping reduces reflections
+            // from the artificial world edges.
 
             const edge = Math.min(
-
                 x,
-
                 z,
-
                 nx - 1 - x,
-
                 nz - 1 - z
             );
 
-            damping[i] = edge < 12
-
-                ? 0.02 * (1 - edge / 12) ** 2
-
+            damping[i] = edge < 15
+                ? 0.005 * (1 - edge / 15) ** 2
                 : 0;
         }
     }
 
-    // ========================================
-    // 3. NUMERICAL STABILITY
-    // ========================================
-
-    const maximumSpeed = Math.sqrt(
-
+    maximumSpeed = Math.sqrt(
         gravity * maximumDepth
     );
 
-    // Courant-Friedrichs-Lewy stability limit.
-
-    const dt = Math.min(
-
-        5,
-
-        0.4 / (
-
-            Math.max(maximumSpeed, 1) *
-
-            Math.sqrt(
-
-                1 / dx ** 2 +
-
-                1 / dz ** 2
-            )
-        )
-    );
-
     // ========================================
-    // 4. IMPACT ENERGY
+    // 3. IMPACT ENERGY AND SOURCE PROFILE
     // ========================================
 
     const impactEnergy = Math.max(
-
         0,
-
         impactResult.impactEnergy
     );
 
     const efficiency = Math.max(
-
         0,
-
         Math.min(
-
             1,
-
             config.ocean.waveEnergyEfficiency
         )
     );
 
     const requestedWaveEnergy =
-
         impactEnergy * efficiency;
 
     const impactDepth = Math.max(
-
         0,
-
         -terrain.elevation(
-
             impactX / 1000,
-
             impactZ / 1000
         )
     );
 
-    // Approximate source width.
-    // This is an educational source model,
-    // not a validated impact crater equation.
-
     const sourceRadius = Math.max(
-
-        dx * 2,
-
-        dz * 2,
-
+        dx * 3,
+        dz * 3,
         config.asteroid.diameter * 5,
-
         impactDepth * 0.5
     );
 
-    // ========================================
-    // 5. INITIAL WATER DISTURBANCE
-    // ========================================
+    const shape = new Float64Array(count);
 
     let shapeSum = 0;
-    let wetCount = 0;
+    let weightSum = 0;
+
+    // Localized radial disturbance.
+    // No initial displacement is assigned
+    // directly to dry land.
 
     for (let z = 0; z < nz; z++) {
 
@@ -218,90 +204,83 @@ export function createTsunamiSolver(
 
             const i = index(x, z);
 
-            if (!wet[i]) continue;
+            if (land[i]) continue;
 
             const r = Math.hypot(
-
                 worldX(x) - impactX,
-
                 worldZ(z) - impactZ
             );
 
             const q = r / sourceRadius;
 
-            // Central displacement surrounded
-            // by an opposite-sign disturbance.
+            if (q > 4) continue;
 
-            surface[i] =
+            const weight = Math.exp(
+                -(q ** 2) / 2
+            );
 
-                (1 - q ** 2 / 2) *
+            shape[i] =
+                (1 - q ** 2 / 2) * weight;
 
-                Math.exp(-(q ** 2) / 2);
-
-            shapeSum += surface[i];
-
-            wetCount++;
+            shapeSum += shape[i];
+            weightSum += weight;
         }
     }
 
-    // Remove net water-volume change.
+    // Correct the source to approximately
+    // conserve displaced water volume.
 
-    const mean = wetCount > 0
-
-        ? shapeSum / wetCount
-
+    const correction = weightSum > 0
+        ? shapeSum / weightSum
         : 0;
 
     let shapeEnergy = 0;
 
-    for (let i = 0; i < count; i++) {
+    for (let z = 0; z < nz; z++) {
 
-        if (!wet[i]) continue;
+        for (let x = 0; x < nx; x++) {
 
-        surface[i] -= mean;
+            const i = index(x, z);
 
-        shapeEnergy +=
+            if (land[i]) continue;
 
-            0.5 *
+            const q = Math.hypot(
+                worldX(x) - impactX,
+                worldZ(z) - impactZ
+            ) / sourceRadius;
 
-            density *
+            if (q > 4) continue;
 
-            gravity *
+            shape[i] -= correction *
+                Math.exp(-(q ** 2) / 2);
 
-            surface[i] ** 2 *
-
-            cellArea;
+            shapeEnergy +=
+                0.5 *
+                density *
+                gravity *
+                shape[i] ** 2 *
+                cellArea;
+        }
     }
 
-    // Scale the disturbance to its energy budget.
-
     const requestedAmplitude = shapeEnergy > 0
-
         ? Math.sqrt(
-
             requestedWaveEnergy / shapeEnergy
         )
-
         : 0;
 
     let amplitude = requestedAmplitude;
 
-    // Limit the initial displacement to 10%
-    // of local water depth for the linear model.
+    // Prevent the initial trough from
+    // removing more water than is available.
 
     for (let i = 0; i < count; i++) {
 
-        if (!wet[i]) continue;
-
-        const magnitude = Math.abs(surface[i]);
-
-        if (magnitude > 1e-8) {
+        if (shape[i] < -1e-10) {
 
             amplitude = Math.min(
-
                 amplitude,
-
-                depth[i] * 0.1 / magnitude
+                0.9 * depth[i] / -shape[i]
             );
         }
     }
@@ -310,253 +289,307 @@ export function createTsunamiSolver(
 
     for (let i = 0; i < count; i++) {
 
-        surface[i] *= amplitude;
+        const displacement =
+            shape[i] * amplitude;
 
-        maximumHeight[i] = Math.max(
-
+        H[i] = Math.max(
             0,
-
-            surface[i]
-        );
-
-        peakHeight = Math.max(
-
-            peakHeight,
-
-            surface[i]
+            depth[i] + displacement
         );
 
         initialWaveEnergy +=
-
             0.5 *
-
             density *
-
             gravity *
-
-            surface[i] ** 2 *
-
+            displacement ** 2 *
             cellArea;
     }
 
     // ========================================
-    // 6. UPDATE WATER VELOCITY
+    // 4. ADAPTIVE NUMERICAL TIME STEP
     // ========================================
 
-    function updateVelocity() {
+    function calculateTimeStep() {
+
+        let maxX = 0;
+        let maxZ = 0;
+
+        for (let i = 0; i < count; i++) {
+
+            if (H[i] <= dryTolerance) continue;
+
+            const u = HU[i] / H[i];
+            const v = HV[i] / H[i];
+
+            const c = Math.sqrt(
+                gravity * H[i]
+            );
+
+            maxX = Math.max(
+                maxX,
+                Math.abs(u) + c
+            );
+
+            maxZ = Math.max(
+                maxZ,
+                Math.abs(v) + c
+            );
+        }
+
+        const rate =
+            maxX / dx + maxZ / dz;
+
+        return Math.min(
+            5,
+            0.35 / Math.max(rate, 1e-8)
+        );
+    }
+
+    // ========================================
+    // 5. HYDROSTATIC RECONSTRUCTION
+    // ========================================
+
+    function processFace(a, b, axis) {
+
+        const hA = H[a];
+        const hB = H[b];
+
+        if (
+            hA <= dryTolerance &&
+            hB <= dryTolerance
+        ) return;
+
+        const uA = hA > dryTolerance
+            ? HU[a] / hA : 0;
+
+        const vA = hA > dryTolerance
+            ? HV[a] / hA : 0;
+
+        const uB = hB > dryTolerance
+            ? HU[b] / hB : 0;
+
+        const vB = hB > dryTolerance
+            ? HV[b] / hB : 0;
+
+        const faceBed = Math.max(
+            bed[a],
+            bed[b]
+        );
+
+        // Reconstruct the water depth above
+        // the higher side of the terrain step.
+
+        const left = Math.max(
+            0,
+            hA + bed[a] - faceBed
+        );
+
+        const right = Math.max(
+            0,
+            hB + bed[b] - faceBed
+        );
+
+        const leftU = left * uA;
+        const leftV = left * vA;
+
+        const rightU = right * uB;
+        const rightV = right * vB;
+
+        const normalA = axis === 0 ? uA : vA;
+        const normalB = axis === 0 ? uB : vB;
+
+        const speed = Math.max(
+            Math.abs(normalA) +
+                Math.sqrt(gravity * left),
+
+            Math.abs(normalB) +
+                Math.sqrt(gravity * right)
+        );
+
+        // Rusanov flux for water mass.
+
+        const fluxH = 0.5 * (
+            left * normalA +
+            right * normalB -
+            speed * (right - left)
+        );
+
+        const pressureA =
+            0.5 * gravity * left ** 2;
+
+        const pressureB =
+            0.5 * gravity * right ** 2;
+
+        const fluxU = 0.5 * (
+            leftU * normalA +
+            rightU * normalB +
+            (axis === 0
+                ? pressureA + pressureB
+                : 0) -
+            speed * (rightU - leftU)
+        );
+
+        const fluxV = 0.5 * (
+            leftV * normalA +
+            rightV * normalB +
+            (axis === 1
+                ? pressureA + pressureB
+                : 0) -
+            speed * (rightV - leftV)
+        );
+
+        // Bed-slope pressure correction.
+        // Helps preserve stationary water
+        // over uneven terrain.
+
+        const correctionA =
+            0.5 * gravity *
+            (hA ** 2 - left ** 2);
+
+        const correctionB =
+            0.5 * gravity *
+            (hB ** 2 - right ** 2);
+
+        const spacing = axis === 0 ? dx : dz;
+
+        dH[a] -= fluxH / spacing;
+        dH[b] += fluxH / spacing;
+
+        dHU[a] -= (
+            fluxU +
+            (axis === 0 ? correctionA : 0)
+        ) / spacing;
+
+        dHU[b] += (
+            fluxU +
+            (axis === 0 ? correctionB : 0)
+        ) / spacing;
+
+        dHV[a] -= (
+            fluxV +
+            (axis === 1 ? correctionA : 0)
+        ) / spacing;
+
+        dHV[b] += (
+            fluxV +
+            (axis === 1 ? correctionB : 0)
+        ) / spacing;
+    }
+
+    // ========================================
+    // 6. REFLECTING OUTER BOUNDARIES
+    // ========================================
+
+    function applyBoundaryPressure() {
 
         for (let z = 0; z < nz; z++) {
 
-            for (let x = 0; x < nx; x++) {
+            const left = index(0, z);
+            const right = index(nx - 1, z);
 
-                const i = index(x, z);
+            dHU[left] +=
+                0.5 * gravity * H[left] ** 2 / dx;
 
-                if (
+            dHU[right] -=
+                0.5 * gravity * H[right] ** 2 / dx;
+        }
 
-                    x < nx - 1 &&
+        for (let x = 0; x < nx; x++) {
 
-                    wet[i] &&
+            const top = index(x, 0);
+            const bottom = index(x, nz - 1);
 
-                    wet[index(x + 1, z)]
-                ) {
+            dHV[top] +=
+                0.5 * gravity * H[top] ** 2 / dz;
 
-                    velocityX[i] -=
-
-                        gravity * dt *
-
-                        (
-
-                            surface[index(x + 1, z)] -
-
-                            surface[i]
-
-                        ) / dx;
-
-                    velocityX[i] *=
-
-                        Math.exp(-damping[i] * dt);
-                }
-
-                else {
-
-                    velocityX[i] = 0;
-                }
-
-                if (
-
-                    z < nz - 1 &&
-
-                    wet[i] &&
-
-                    wet[index(x, z + 1)]
-                ) {
-
-                    velocityZ[i] -=
-
-                        gravity * dt *
-
-                        (
-
-                            surface[index(x, z + 1)] -
-
-                            surface[i]
-
-                        ) / dz;
-
-                    velocityZ[i] *=
-
-                        Math.exp(-damping[i] * dt);
-                }
-
-                else {
-
-                    velocityZ[i] = 0;
-                }
-            }
+            dHV[bottom] -=
+                0.5 * gravity * H[bottom] ** 2 / dz;
         }
     }
 
     // ========================================
-    // 7. CALCULATE WATER FLUX
-    // ========================================
-
-    function fluxX(x, z) {
-
-        if (x < 0 || x >= nx - 1) {
-
-            return 0;
-        }
-
-        const i = index(x, z);
-        const j = index(x + 1, z);
-
-        if (!wet[i] || !wet[j]) return 0;
-
-        const faceDepth =
-
-            (depth[i] + depth[j]) / 2;
-
-        return faceDepth * velocityX[i];
-    }
-
-    function fluxZ(x, z) {
-
-        if (z < 0 || z >= nz - 1) {
-
-            return 0;
-        }
-
-        const i = index(x, z);
-        const j = index(x, z + 1);
-
-        if (!wet[i] || !wet[j]) return 0;
-
-        const faceDepth =
-
-            (depth[i] + depth[j]) / 2;
-
-        return faceDepth * velocityZ[i];
-    }
-
-    // ========================================
-    // 8. UPDATE WATER SURFACE
-    // ========================================
-
-    function updateSurface() {
-
-        for (let z = 0; z < nz; z++) {
-
-            for (let x = 0; x < nx; x++) {
-
-                const i = index(x, z);
-
-                if (!wet[i]) {
-
-                    nextSurface[i] = 0;
-
-                    continue;
-                }
-
-                const divergence =
-
-                    (
-
-                        fluxX(x, z) -
-
-                        fluxX(x - 1, z)
-
-                    ) / dx +
-
-                    (
-
-                        fluxZ(x, z) -
-
-                        fluxZ(x, z - 1)
-
-                    ) / dz;
-
-                nextSurface[i] =
-
-                    (
-
-                        surface[i] -
-
-                        dt * divergence
-
-                    ) *
-
-                    Math.exp(-damping[i] * dt);
-            }
-        }
-
-        surface.set(nextSurface);
-    }
-
-    // ========================================
-    // 9. RECORD SCIENTIFIC MEASUREMENTS
+    // 7. SCIENTIFIC MEASUREMENTS
     // ========================================
 
     function recordMeasurements() {
 
+        currentFloodedArea = 0;
+
         for (let z = 0; z < nz; z++) {
 
             for (let x = 0; x < nx; x++) {
 
                 const i = index(x, z);
 
+                wet[i] =
+                    H[i] > dryTolerance ? 1 : 0;
+
+                surface[i] = bed[i] + H[i];
+
                 if (!wet[i]) continue;
 
+                const rise = surface[i];
+
                 maximumHeight[i] = Math.max(
-
                     maximumHeight[i],
-
-                    surface[i]
+                    rise
                 );
 
                 peakHeight = Math.max(
-
                     peakHeight,
-
-                    surface[i]
+                    rise
                 );
 
-                // Detect measurable disturbances.
-                // Threshold: 10 centimeters.
-
-                if (Math.abs(surface[i]) >= 0.1) {
-
-                    const distance = Math.hypot(
-
-                        worldX(x) - impactX,
-
-                        worldZ(z) - impactZ
-                    );
+                if (
+                    !land[i] &&
+                    Math.abs(rise) >= 0.1
+                ) {
 
                     maximumDistance = Math.max(
-
                         maximumDistance,
+                        Math.hypot(
+                            worldX(x) - impactX,
+                            worldZ(z) - impactZ
+                        )
+                    );
+                }
 
-                        distance
+                // Measure inundation only on
+                // terrain originally above sea level.
+
+                if (
+                    land[i] &&
+                    H[i] >= floodThreshold
+                ) {
+
+                    currentFloodedArea += cellArea;
+
+                    if (
+                        maximumFloodDepth[i] <
+                        floodThreshold
+                    ) {
+
+                        floodedArea += cellArea;
+                    }
+
+                    maximumFloodDepth[i] = Math.max(
+                        maximumFloodDepth[i],
+                        H[i]
+                    );
+
+                    peakFloodDepth = Math.max(
+                        peakFloodDepth,
+                        H[i]
+                    );
+
+                    maximumRunup = Math.max(
+                        maximumRunup,
+                        bed[i]
+                    );
+
+                    maximumInlandDistance = Math.max(
+                        maximumInlandDistance,
+                        inlandDistance[i]
                     );
                 }
             }
@@ -564,92 +597,212 @@ export function createTsunamiSolver(
     }
 
     // ========================================
-    // 10. ADVANCE THE NUMERICAL SOLVER
+    // 8. ADVANCE WATER SIMULATION
     // ========================================
 
     function step() {
 
-        updateVelocity();
+        dt = calculateTimeStep();
 
-        updateSurface();
+        dH.fill(0);
+        dHU.fill(0);
+        dHV.fill(0);
+
+        // Calculate flux between neighboring cells.
+
+        for (let z = 0; z < nz; z++) {
+
+            for (let x = 0; x < nx; x++) {
+
+                const i = index(x, z);
+
+                if (x < nx - 1) {
+
+                    processFace(i, i + 1, 0);
+                }
+
+                if (z < nz - 1) {
+
+                    processFace(i, i + nx, 1);
+                }
+            }
+        }
+
+        applyBoundaryPressure();
+
+        // Update the conserved quantities.
+
+        for (let i = 0; i < count; i++) {
+
+            H[i] = Math.max(
+                0,
+                H[i] + dt * dH[i]
+            );
+
+            HU[i] += dt * dHU[i];
+            HV[i] += dt * dHV[i];
+
+            if (H[i] <= dryTolerance) {
+
+                HU[i] = 0;
+                HV[i] = 0;
+
+                continue;
+            }
+
+            // Simplified bottom friction.
+            // Greater resistance over land.
+
+            const friction = land[i]
+                ? 0.015
+                : 0.0002;
+
+            const attenuation = Math.exp(
+                -(friction + damping[i]) * dt
+            );
+
+            HU[i] *= attenuation;
+            HV[i] *= attenuation;
+
+            // Relax boundary cells toward
+            // their original still-water depth.
+
+            if (damping[i] > 0) {
+
+                H[i] = depth[i] +
+                    (H[i] - depth[i]) *
+                    Math.exp(-damping[i] * dt);
+            }
+        }
 
         time += dt;
 
         recordMeasurements();
+
+        return dt;
     }
 
     // ========================================
-    // 11. RETURN LIVE STATISTICS
+    // 9. INTERPOLATED WATER SAMPLING
+    // ========================================
+
+    function sampleArray(array, x, z) {
+
+        const gx = Math.max(
+            0,
+            Math.min(
+                nx - 1,
+                (x + width / 2) / dx - 0.5
+            )
+        );
+
+        const gz = Math.max(
+            0,
+            Math.min(
+                nz - 1,
+                (z + length / 2) / dz - 0.5
+            )
+        );
+
+        const x0 = Math.floor(gx);
+        const z0 = Math.floor(gz);
+
+        const x1 = Math.min(nx - 1, x0 + 1);
+        const z1 = Math.min(nz - 1, z0 + 1);
+
+        const tx = gx - x0;
+        const tz = gz - z0;
+
+        const a = array[index(x0, z0)];
+        const b = array[index(x1, z0)];
+        const c = array[index(x0, z1)];
+        const d = array[index(x1, z1)];
+
+        return (
+            a * (1 - tx) * (1 - tz) +
+            b * tx * (1 - tz) +
+            c * (1 - tx) * tz +
+            d * tx * tz
+        );
+    }
+
+    function sampleWater(x, z) {
+
+        return {
+            depth: sampleArray(H, x, z),
+            surface: sampleArray(surface, x, z),
+            maximumFloodDepth: sampleArray(
+                maximumFloodDepth,
+                x,
+                z
+            )
+        };
+    }
+
+    // ========================================
+    // 10. LIVE STATISTICS
     // ========================================
 
     function getStats() {
 
         return {
-
             time,
-
             peakHeight,
-
             maximumDistance,
-
             maximumSpeed,
-
             impactDepth,
-
             sourceRadius,
-
             impactEnergy,
-
             efficiency,
-
             requestedWaveEnergy,
-
             initialWaveEnergy,
-
             requestedAmplitude,
-
             amplitude,
-
             energyLimited:
-
                 amplitude < requestedAmplitude,
 
+            floodedArea,
+            currentFloodedArea,
+            peakFloodDepth,
+            maximumRunup,
+            maximumInlandDistance,
+
             dt,
-
             dx,
-
             dz,
-
             gridCells: count
         };
     }
 
+    recordMeasurements();
+
+    dt = calculateTimeStep();
+
     return {
-
         nx,
-
         nz,
-
         width,
-
         length,
-
         dx,
-
         dz,
 
-        dt,
+        get dt() {
+            return dt;
+        },
 
+        bed,
+        H,
+        HU,
+        HV,
         depth,
-
         surface,
-
         wet,
-
+        land,
         maximumHeight,
+        maximumFloodDepth,
 
+        sampleWater,
         step,
-
         getStats
     };
 }
