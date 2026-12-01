@@ -55,13 +55,96 @@
     </div>
 
     <!-- Temporary simulation interface -->
-    <div id="simulation-ui" class="hidden">
-        <h2>Simulation Environment</h2>
+    
+<div id="simulation-ui" class="hidden">
+
+    <h2>Simulation Environment</h2>
+
+    <div class="world-controls">
+
+        <button id="map-button">
+            Select Impact Location
+        </button>
+
+        <button id="generate-button">
+            Generate New World
+        </button>
+
+        <label for="world-seed">
+            World Seed
+        </label>
+
+        <input
+            id="world-seed"
+            type="number"
+            value="42"
+        >
+
+        <button id="apply-seed">
+            Apply Seed
+        </button>
 
         <button id="back-button">
             Return to Main Menu
         </button>
+
     </div>
+
+    <div id="world-info"></div>
+
+</div>
+
+<div id="map-panel" class="hidden">
+
+    <h2>Impact Location</h2>
+
+    <p class="map-instructions">
+        Click anywhere on the world to select
+        an asteroid impact location.
+    </p>
+
+    <div class="map-stat">
+        <span>Impact Type</span>
+        <strong id="impact-type">Ocean impact</strong>
+    </div>
+
+    <div class="map-stat">
+        <span>Coordinates</span>
+        <strong id="impact-coordinates">--</strong>
+    </div>
+
+    <div class="map-stat">
+        <span>Distance from Coast</span>
+        <strong id="coast-distance">--</strong>
+    </div>
+
+    <div class="map-stat">
+        <span>Surface Information</span>
+        <strong id="impact-elevation">--</strong>
+    </div>
+
+    <label for="offshore-distance">
+        Offshore Distance (km)
+    </label>
+
+    <input
+        id="offshore-distance"
+        type="number"
+        min="0"
+        step="1"
+        value="100"
+    >
+
+    <button id="apply-distance">
+        Apply Distance
+    </button>
+
+    <button id="confirm-impact">
+        Confirm Impact Location
+    </button>
+
+</div>
+
 
     <script type="module" src="/src/main.js"></script>
 

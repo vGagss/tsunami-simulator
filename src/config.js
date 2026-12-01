@@ -4,6 +4,23 @@
 
 export const defaultConfig = {
 
+    world: {
+    seed: 42,
+    width: 400,               // kilometers
+    length: 400,              // kilometers
+    landCoverage: 0.5,
+    mountainHeight: 3000,     // meters
+    terrainRoughness: 1,
+    coastlineIrregularity: 1,
+    coastalCities: 3,
+    inlandTowns: 8
+},
+
+impactLocation: {
+    x: -100,                  // kilometers
+    z: 0,                     // kilometers
+    distanceFromCoast: 100000 // meters
+},
     planet: {
         gravity: 9.81,               // m/s²
         radius: 6371000,             // meters

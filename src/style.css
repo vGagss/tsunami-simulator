@@ -139,3 +139,124 @@ button:hover {
 .hidden {
     display: none !important;
 }
+
+
+/* Expanded world controls */
+
+.world-controls {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+#simulation-ui {
+    width: 270px;
+    backdrop-filter: blur(12px);
+}
+
+#simulation-ui h2 {
+    font-size: 19px;
+}
+
+input[type="number"] {
+    width: 100%;
+    padding: 10px;
+    background: #ffffff0d;
+    color: white;
+    border: 1px solid #ffffff33;
+    border-radius: 4px;
+    font-size: 14px;
+}
+
+label {
+    color: #b8d4e3;
+    font-size: 12px;
+    margin-top: 8px;
+}
+
+#world-info {
+    margin-top: 20px;
+    font-size: 12px;
+    line-height: 1.8;
+    color: #b8d4e3;
+}
+
+/* Impact location selection panel */
+
+#map-panel {
+    position: fixed;
+    right: 20px;
+    top: 20px;
+    width: 300px;
+    max-height: calc(100vh - 40px);
+    overflow-y: auto;
+    z-index: 25;
+
+    background: #07121de8;
+    border: 1px solid #ffffff33;
+    border-radius: 8px;
+    padding: 22px;
+
+    backdrop-filter: blur(12px);
+}
+
+#map-panel h2 {
+    font-size: 21px;
+    margin-bottom: 12px;
+}
+
+.map-instructions {
+    color: #b8d4e3;
+    font-size: 13px;
+    line-height: 1.5;
+    margin-bottom: 20px;
+}
+
+.map-stat {
+    padding: 12px 0;
+    border-bottom: 1px solid #ffffff15;
+}
+
+.map-stat span {
+    display: block;
+    font-size: 11px;
+    color: #a0b9c8;
+    margin-bottom: 6px;
+}
+
+.map-stat strong {
+    font-size: 14px;
+    font-weight: 500;
+}
+
+#map-panel input {
+    margin: 10px 0;
+}
+
+#map-panel button {
+    width: 100%;
+    margin-top: 8px;
+}
+
+#confirm-impact {
+    background: #e3f3fa;
+    color: #102737;
+    font-weight: bold;
+}
+
+@media (max-width: 700px) {
+
+    #simulation-ui {
+        width: 210px;
+        max-height: 90vh;
+        overflow-y: auto;
+    }
+
+    #map-panel {
+        top: auto;
+        bottom: 10px;
+        right: 10px;
+        width: 250px;
+        max-height: 55vh;
+    }
+}
