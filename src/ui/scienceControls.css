@@ -1,0 +1,190 @@
+
+/* ============================================
+   SCIENTIFIC SETTINGS INTERFACE
+   Build 0.4
+   ============================================ */
+
+#science-panel {
+
+    position: fixed;
+
+    top: 20px;
+    right: 20px;
+    bottom: 20px;
+
+    width: min(480px, calc(100vw - 40px));
+
+    z-index: 40;
+
+    overflow-y: auto;
+
+    padding: 22px;
+
+    background: rgba(7, 18, 29, 0.97);
+
+    border: 1px solid #ffffff30;
+
+    border-radius: 10px;
+
+    backdrop-filter: blur(15px);
+}
+
+.science-header {
+
+    display: flex;
+
+    align-items: center;
+
+    justify-content: space-between;
+
+    gap: 15px;
+
+    margin-bottom: 20px;
+}
+
+.science-header h2 {
+
+    font-size: 20px;
+}
+
+#science-panel details {
+
+    margin-bottom: 15px;
+
+    border: 1px solid #ffffff20;
+
+    border-radius: 6px;
+
+    padding: 14px;
+}
+
+#science-panel summary {
+
+    cursor: pointer;
+
+    font-size: 15px;
+
+    font-weight: bold;
+
+    padding-bottom: 10px;
+}
+
+.science-field {
+
+    display: grid;
+
+    grid-template-columns: 1fr 120px;
+
+    align-items: center;
+
+    gap: 10px;
+
+    margin: 9px 0;
+
+    font-size: 12px;
+}
+
+.science-toggle {
+
+    display: flex;
+
+    align-items: center;
+
+    gap: 10px;
+
+    margin: 15px 0;
+}
+
+#science-panel select {
+
+    width: 100%;
+
+    padding: 12px;
+
+    margin: 10px 0;
+
+    background: #172b3a;
+
+    color: white;
+
+    border: 1px solid #ffffff30;
+
+    border-radius: 5px;
+}
+
+#calculate-entry {
+
+    width: 100%;
+
+    text-align: center;
+
+    background: #e3f3fa;
+
+    color: #102737;
+
+    font-weight: bold;
+
+    margin: 10px 0 20px;
+}
+
+#science-results h3 {
+
+    font-size: 16px;
+
+    margin-top: 24px;
+
+    margin-bottom: 12px;
+
+    color: #e3f3fa;
+}
+
+#science-results p {
+
+    font-size: 13px;
+
+    line-height: 1.6;
+
+    margin: 10px 0;
+
+    color: #b8d4e3;
+}
+
+.science-stat {
+
+    display: flex;
+
+    justify-content: space-between;
+
+    gap: 15px;
+
+    padding: 12px 0;
+
+    border-bottom: 1px solid #ffffff15;
+
+    font-size: 12px;
+}
+
+.science-stat span {
+
+    color: #b8d4e3;
+}
+
+.science-equation {
+
+    background: #ffffff05;
+
+    padding: 10px 5px;
+
+    margin: 8px 0;
+
+    border-radius: 5px;
+
+    overflow-x: auto;
+
+    font-size: 14px;
+}
+
+#science-panel button:hover {
+
+    transform: none;
+}

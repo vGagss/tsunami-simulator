@@ -546,3 +546,37 @@ window.addEventListener('resize', () => {
         window.innerHeight
     );
 });
+
+// ============================================
+// BUILD 0.4 - SCIENTIFIC INTERFACE
+// ============================================
+
+import { createScienceControls } from
+    './ui/scienceControls.js';
+
+const scienceControls =
+    createScienceControls(config);
+
+// Enlarge the impact marker on the overhead map.
+// Keep it smaller during close-up exploration.
+
+function updateImpactMarker() {
+
+    const scale = impactMap.isActive()
+        ? 5
+        : 1;
+
+    impactMap.marker.scale.setScalar(scale);
+
+    requestAnimationFrame(updateImpactMarker);
+}
+
+updateImpactMarker();
+
+// Close scientific settings when returning to menu.
+
+document.getElementById('back-button')
+    .addEventListener('click', () => {
+
+        scienceControls.close();
+    });
