@@ -1,0 +1,141 @@
+
+/* Global website settings */
+
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+body {
+    background: #07121d;
+    color: white;
+    font-family: Arial, Helvetica, sans-serif;
+    overflow: hidden;
+}
+
+/* Full-screen 3D rendering */
+
+#scene-container {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+}
+
+canvas {
+    display: block;
+}
+
+/* Main menu overlay */
+
+#main-menu {
+    position: fixed;
+    inset: 0;
+    z-index: 10;
+
+    display: flex;
+    align-items: center;
+
+    background: linear-gradient(
+        90deg,
+        rgba(3, 12, 22, 0.95) 0%,
+        rgba(3, 12, 22, 0.65) 35%,
+        rgba(3, 12, 22, 0.05) 100%
+    );
+}
+
+.menu-content {
+    margin-left: 7%;
+    width: 500px;
+}
+
+.project-label {
+    font-size: 12px;
+    letter-spacing: 4px;
+    color: #a6d8eb;
+    margin-bottom: 20px;
+}
+
+h1 {
+    font-size: clamp(48px, 7vw, 100px);
+    line-height: 0.95;
+    font-weight: 900;
+    letter-spacing: -3px;
+    text-shadow: 0 5px 25px #00000066;
+}
+
+.subtitle {
+    font-size: 17px;
+    color: #c5dce8;
+    margin-top: 22px;
+    margin-bottom: 35px;
+}
+
+/* Main menu buttons */
+
+.menu-buttons {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    width: 280px;
+}
+
+button {
+    padding: 15px 20px;
+    border: 1px solid #ffffff44;
+    border-radius: 5px;
+    background: #ffffff0d;
+    color: white;
+    font-size: 15px;
+    text-align: left;
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+
+button:hover {
+    background: #ffffff25;
+    transform: translateX(5px);
+}
+
+#start-button {
+    background: #e3f3fa;
+    color: #102737;
+    font-weight: bold;
+}
+
+#start-button:hover {
+    background: white;
+}
+
+/* Version information */
+
+.version {
+    position: absolute;
+    bottom: 25px;
+    left: 7%;
+    color: #ffffff66;
+    font-size: 10px;
+    letter-spacing: 2px;
+}
+
+/* Temporary simulation interface */
+
+#simulation-ui {
+    position: fixed;
+    top: 20px;
+    left: 20px;
+    z-index: 20;
+    padding: 20px;
+    border: 1px solid #ffffff33;
+    border-radius: 8px;
+    background: #07121dcc;
+}
+
+#simulation-ui h2 {
+    margin-bottom: 15px;
+}
+
+.hidden {
+    display: none !important;
+}

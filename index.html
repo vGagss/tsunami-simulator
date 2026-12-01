@@ -1,0 +1,69 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1.0">
+    <title>Tsunami Simulator</title>
+</head>
+
+<body>
+
+    <!-- Three.js rendering container -->
+    <div id="scene-container"></div>
+
+    <!-- Cinematic main menu -->
+    <div id="main-menu">
+
+        <div class="menu-content">
+
+            <p class="project-label">
+                INTERACTIVE ASTRONOMY PROJECT
+            </p>
+
+            <h1>TSUNAMI<br>SIMULATOR</h1>
+
+            <p class="subtitle">
+                Asteroid Impact & Planetary Physics
+            </p>
+
+            <div class="menu-buttons">
+                <button id="start-button">
+                    Start Simulation
+                </button>
+
+                <button id="science-button">
+                    Science & Equations
+                </button>
+
+                <button id="settings-button">
+                    Settings
+                </button>
+
+                <button id="about-button">
+                    About the Project
+                </button>
+            </div>
+
+        </div>
+
+        <div class="version">
+            TSUNAMI SIMULATOR | DEVELOPMENT BUILD 0.1
+        </div>
+
+    </div>
+
+    <!-- Temporary simulation interface -->
+    <div id="simulation-ui" class="hidden">
+        <h2>Simulation Environment</h2>
+
+        <button id="back-button">
+            Return to Main Menu
+        </button>
+    </div>
+
+    <script type="module" src="/src/main.js"></script>
+
+</body>
+</html>
