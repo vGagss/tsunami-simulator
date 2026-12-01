@@ -2,7 +2,7 @@
 // ============================================
 // TSUNAMI SIMULATOR
 // MAIN RENDERING ENGINE
-// Development Build 0.5
+// Development Build 0.6B
 // ============================================
 
 import * as THREE from 'three';
@@ -33,6 +33,14 @@ import { createPlaybackControls } from
 
     './ui/playbackControls.js';
 
+import { createTsunamiPlayback } from
+
+    './simulation/tsunamiPlayback.js';
+
+import { createTsunamiControls } from
+
+    './ui/tsunamiControls.js';
+
 import './style.css';
 
 // ============================================
@@ -60,7 +68,7 @@ const camera = new THREE.PerspectiveCamera(
 
     0.02,
 
-    1500
+    2000
 );
 
 camera.position.set(-25, 8, 20);
@@ -145,7 +153,7 @@ controls.dampingFactor = 0.05;
 
 controls.minDistance = 0.3;
 
-controls.maxDistance = 850;
+controls.maxDistance = 1000;
 
 controls.maxPolarAngle = Math.PI / 2.01;
 
@@ -262,10 +270,47 @@ const playbackUI = createPlaybackControls(
 );
 
 // ============================================
-// 9. REGENERATE WORLD
+// 9. TSUNAMI PLAYBACK
+// ============================================
+
+const tsunami = createTsunamiPlayback(
+
+    scene,
+
+    camera,
+
+    controls,
+
+    config,
+
+    () => world
+);
+
+const tsunamiUI = createTsunamiControls(
+
+    tsunami,
+
+    playbackUI,
+
+    impactMap
+);
+
+// Delay transition so the impact flash
+// can be seen before the tsunami begins.
+
+let impactTransitionTime = 0;
+
+let impactHandled = false;
+
+// ============================================
+// 10. REGENERATE WORLD
 // ============================================
 
 function regenerateWorld(seed) {
+
+    tsunami.stop();
+
+    tsunamiUI.hide();
 
     playback.stop();
 
@@ -324,7 +369,7 @@ document.getElementById('apply-seed')
     });
 
 // ============================================
-// 10. MAIN MENU
+// 11. MAIN MENU
 // ============================================
 
 const mainMenu =
@@ -381,6 +426,10 @@ document.getElementById('back-button')
 
     .addEventListener('click', () => {
 
+        tsunami.stop();
+
+        tsunamiUI.hide();
+
         playback.stop();
 
         playbackUI.hide();
@@ -401,7 +450,7 @@ document.getElementById('back-button')
     });
 
 // ============================================
-// 11. IMPACT MAP BUTTONS
+// 12. IMPACT MAP BUTTONS
 // ============================================
 
 document.getElementById('map-button')
@@ -437,7 +486,7 @@ document.getElementById('apply-distance')
     });
 
 // ============================================
-// 12. MAIN MENU INFORMATION
+// 13. MAIN MENU INFORMATION
 // ============================================
 
 document.getElementById('science-button')
@@ -464,11 +513,9 @@ document.getElementById('about-button')
 
             'Interactive Astronomy Project\n' +
 
-            'Development Build 0.5'
+            'Development Build 0.6B'
         );
     });
-
-// Update the displayed version number.
 
 const version = document.querySelector('.version');
 
@@ -476,11 +523,11 @@ if (version) {
 
     version.textContent =
 
-        'TSUNAMI SIMULATOR | DEVELOPMENT BUILD 0.5';
+        'TSUNAMI SIMULATOR | DEVELOPMENT BUILD 0.6B';
 }
 
 // ============================================
-// 13. ANIMATION LOOP
+// 14. ANIMATION LOOP
 // ============================================
 
 const startTime = performance.now();
@@ -504,27 +551,45 @@ function animate() {
 
     previousTime = now;
 
-    // Animate procedural ocean.
+    const entryStatus = playback.getStatus();
 
-    world.ocean.update(time);
+    const tsunamiStatus = tsunami.getStatus();
 
-    const status = playback.getStatus();
+    // Only update decorative water when
+    // the numerical tsunami mesh is inactive.
 
-    // Large overhead impact marker.
+    if (!tsunamiStatus.active) {
+
+        world.ocean.update(time);
+    }
+
+    // Enlarged overhead impact marker.
 
     impactMap.marker.scale.setScalar(
 
         impactMap.isActive() ? 5 : 1
     );
 
-    // Settlement labels only appear on the map.
+    // Display settlement labels on map.
 
-    world.buildings.labels.forEach(label => {
+    world.buildings.labels?.forEach(label => {
 
         label.visible =
 
             !menuActive && impactMap.isActive();
     });
+
+    // Remove heavy distance fog in overhead views.
+
+    scene.fog =
+
+        impactMap.isActive() ||
+
+        tsunamiStatus.active
+
+            ? null
+
+            : normalFog;
 
     // ========================================
     // CINEMATIC MAIN MENU
@@ -567,23 +632,72 @@ function animate() {
     }
 
     // ========================================
+    // ACTIVE TSUNAMI SIMULATION
+    // ========================================
+
+    else if (tsunamiStatus.active) {
+
+        tsunami.update(dt);
+
+        tsunamiUI.update();
+
+        controls.update();
+    }
+
+    // ========================================
     // ACTIVE ASTEROID SIMULATION
     // ========================================
 
-    else if (status.active) {
+    else if (entryStatus.active) {
 
         playback.update(dt);
 
         playbackUI.update();
 
-        if (
+        const status = playback.getStatus();
 
-            playback.getStatus().cameraMode
-
-            === 'free'
-        ) {
+        if (status.cameraMode === 'free') {
 
             controls.update();
+        }
+
+        if (!status.finished) {
+
+            impactTransitionTime = 0;
+
+            impactHandled = false;
+        }
+
+        // Automatically start tsunami following
+        // a successful ocean impact.
+
+        if (
+
+            status.finished &&
+
+            status.result?.reachedSurface &&
+
+            !impactHandled
+        ) {
+
+            impactTransitionTime += dt;
+
+            if (impactTransitionTime >= 2) {
+
+                impactHandled = true;
+
+                const started = tsunami.start(
+
+                    status.result
+                );
+
+                if (started) {
+
+                    playback.stop();
+
+                    tsunamiUI.show();
+                }
+            }
         }
     }
 
@@ -593,16 +707,22 @@ function animate() {
 
     else {
 
+        impactTransitionTime = 0;
+
+        impactHandled = false;
+
         controls.update();
     }
 
     renderer.render(scene, camera);
 }
 
+const normalFog = scene.fog;
+
 animate();
 
 // ============================================
-// 14. WINDOW RESIZING
+// 15. WINDOW RESIZING
 // ============================================
 
 window.addEventListener('resize', () => {
