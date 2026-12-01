@@ -1,0 +1,11 @@
+.creator-credit{font-size:clamp(16px,2vw,24px);color:#c5dce8;margin-top:16px;font-weight:500}
+.character-touch{display:none}
+@media (pointer:coarse){.character-touch:not([hidden]){display:grid;position:fixed;left:12px;bottom:90px;grid-template-columns:repeat(3,48px);gap:5px;z-index:1003;touch-action:none}.character-touch button{padding:8px;text-align:center;min-height:44px;background:#14202ddd;touch-action:none}.character-touch button:first-child{grid-column:2}.character-touch button:nth-child(2){grid-column:1}.character-touch button:nth-child(5){grid-column:1 / 3}#scene-container canvas{touch-action:none}}
+@media(max-width:800px),(pointer:coarse) and (max-height:600px){
+#main-menu{overflow:auto;align-items:flex-start;padding:24px 16px 70px}.menu-content{margin:auto 0;width:100%;max-width:500px}.menu-content h1{font-size:clamp(36px,10vw,70px);letter-spacing:-1px}.project-label{letter-spacing:2px;margin-bottom:12px}.subtitle{margin:12px 0 20px}.menu-buttons{width:min(100%,320px);gap:8px}.version{position:static;margin-top:16px;display:none}
+#simulation-ui,#entry-hud,#tsunami-hud,#map-panel,#science-panel,.live-physics,.live-graphs,.graphics-settings,.character-mode,.mobile-audio{position:fixed!important;left:8px!important;right:8px!important;top:auto!important;bottom:64px!important;width:auto!important;max-width:none!important;max-height:calc(100dvh - 84px)!important;overflow:auto!important;z-index:1100!important;padding:12px!important;overscroll-behavior:contain}
+.mobile-collapsed{display:none!important}.mobile-dock{position:fixed;bottom:0;left:0;right:0;display:flex;gap:4px;overflow-x:auto;padding:6px 8px max(6px,env(safe-area-inset-bottom));background:#101b29ed;z-index:1200;touch-action:pan-x}.mobile-dock button{flex:0 0 auto;padding:8px;min-height:44px;font-size:12px;text-align:center}.mobile-dock button[aria-pressed=true]{background:#376383}.mobile-dock button[hidden]{display:none}button,select,input{font-size:16px}button{min-height:40px} .live-graphs-body,.live-physics-body{max-height:50dvh}.character-touch:not([hidden]){bottom:70px}
+}
+@media(min-width:801px) and (pointer:fine){.mobile-dock{display:none!important}}
+
+.mobile-dock[hidden]{display:none!important}

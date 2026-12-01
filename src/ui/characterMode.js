@@ -54,16 +54,28 @@ export function createCharacterMode({scene,camera,controls,canvas,getWorld,getTs
     function spawn(){refresh();const s=settlements.find(s=>`${s.x},${s.z}`===select.value);if(!s)return;hideDeath();seenImpact=getTsunami().getStatus().impact;const w=getWorld();let x=s.x,z=s.z;
         // Search for a dry spawn point outside building footprints.
         for(let i=0;i<100;i++){const a=i*2.39996,r=.12*Math.sqrt(i),px=s.x+Math.cos(a)*r,pz=s.z+Math.sin(a)*r;if(w.terrain.initialWaterDepth(px,pz)>0)continue;if(s.buildings?.some(b=>Math.abs(px-b.x)<b.width/2+.04&&Math.abs(pz-b.z)<b.depth/2+.04))continue;x=px;z=pz;break;}
-        if(!active){oldNear=camera.near;oldMin=controls.minDistance;}worldRef=w;active=true;avatar.visible=true;avatar.position.set(x,ground(x,z),z);jump=vy=0;keys.clear();camera.near=.002;camera.updateProjectionMatrix();controls.enabled=false;status.textContent='Click the world to capture the mouse.';
+        if(!active){oldNear=camera.near;oldMin=controls.minDistance;}worldRef=w;active=true;avatar.visible=true;avatar.position.set(x,ground(x,z),z);jump=vy=0;keys.clear();camera.near=.002;camera.updateProjectionMatrix();controls.enabled=false;status.textContent='Click or drag the world to look.';
     }
     panel.querySelector('[data-spawn]').onclick=spawn;panel.querySelector('[data-exit]').onclick=exit;panel.querySelector('details').addEventListener('toggle',refresh);
     window.addEventListener('keydown',e=>{if(!active||dead||!movement.has(e.code)||e.target.closest?.('input,select,textarea,button'))return;e.preventDefault();keys.add(e.code);});
     window.addEventListener('keyup',e=>keys.delete(e.code));window.addEventListener('blur',()=>keys.clear());
-    canvas.addEventListener('click',()=>{if(active&&!dead&&document.pointerLockElement!==canvas){const p=canvas.requestPointerLock?.();p?.catch?.(()=>{});}});
+    canvas.addEventListener('click',e=>{if(e.pointerType==='touch'||matchMedia('(pointer: coarse)').matches)return;if(active&&!dead&&document.pointerLockElement!==canvas){const p=canvas.requestPointerLock?.();p?.catch?.(()=>{});}});
     document.addEventListener('mousemove',e=>{if(active&&!dead&&document.pointerLockElement===canvas){yaw-=e.movementX*.003;pitch=THREE.MathUtils.clamp(pitch+e.movementY*.003,-Math.PI/2,Math.PI/2);}});
     canvas.addEventListener('wheel',e=>{if(active&&!dead){e.preventDefault();distance=THREE.MathUtils.clamp(distance*Math.exp(e.deltaY*.001),.13,1.2);}},{passive:false});
     document.addEventListener('pointerlockchange',()=>{if(document.pointerLockElement!==canvas)keys.clear();});
-    function update(dt,visible,mapOpen){panel.hidden=!visible;if(!visible||mapOpen||worldRef&&worldRef!==getWorld()){exit();}if(!active){if(visible&&panel.querySelector('details').open)refresh();return;}
+    // Touch movement uses the same key state and collision system as desktop.
+    const touchPad=document.createElement('div');touchPad.className='character-touch';touchPad.hidden=true;
+    for(const [label,key] of [['↑','ArrowUp'],['←','ArrowLeft'],['↓','ArrowDown'],['→','ArrowRight'],['Sprint','ShiftLeft'],['Jump','Space']]){
+        const b=document.createElement('button');b.textContent=label;b.type='button';b.setAttribute('aria-label',key);
+        b.addEventListener('pointerdown',e=>{e.preventDefault();b.setPointerCapture(e.pointerId);keys.add(key);});
+        for(const event of ['pointerup','pointercancel','lostpointercapture'])b.addEventListener(event,()=>keys.delete(key));touchPad.append(b);
+    }
+    document.body.append(touchPad);
+    let lookTouch=null;
+    canvas.addEventListener('pointerdown',e=>{if(active&&!dead&&e.pointerType==='touch'&&lookTouch===null){lookTouch={id:e.pointerId,x:e.clientX,y:e.clientY};canvas.setPointerCapture(e.pointerId);}});
+    canvas.addEventListener('pointermove',e=>{if(!active||dead||lookTouch?.id!==e.pointerId)return;yaw-=(e.clientX-lookTouch.x)*.006;pitch=THREE.MathUtils.clamp(pitch+(e.clientY-lookTouch.y)*.006,-Math.PI/2,Math.PI/2);lookTouch.x=e.clientX;lookTouch.y=e.clientY;});
+    for(const event of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(event,e=>{if(lookTouch?.id===e.pointerId)lookTouch=null;});
+    function update(dt,visible,mapOpen){panel.hidden=!visible;if(!visible||mapOpen||worldRef&&worldRef!==getWorld()){exit();}touchPad.hidden=!active||dead;if(!active){if(visible&&panel.querySelector('details').open)refresh();return;}
         controls.enabled=false;
         if(dead)return;
         // Evaluate each impact once, before movement can escape the impact radius.
