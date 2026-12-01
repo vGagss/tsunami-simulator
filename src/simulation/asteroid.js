@@ -1,4 +1,6 @@
 
+import { createAsteroidModel } from './asteroidModel.js';
+
 // ============================================
 // PROCEDURAL ASTEROID AND ENTRY EFFECTS
 // Build 0.5
@@ -21,95 +23,11 @@ export function createAsteroid(scene, config) {
     // 1. PROCEDURAL ROCK GEOMETRY
     // ========================================
 
-    const geometry = new THREE.IcosahedronGeometry(
-        1, 5
-    );
+    const rock = createAsteroidModel(config.asteroid);
 
-    const positions = geometry.attributes.position;
+    const geometry = rock.geometry;
 
-    const colors = [];
-
-    for (let i = 0; i < positions.count; i++) {
-
-        const x = positions.getX(i);
-        const y = positions.getY(i);
-        const z = positions.getZ(i);
-
-        // Irregular rocky surface.
-
-        const distortion =
-
-            1 +
-
-            Math.sin(x * 8 + y * 5) * 0.08 +
-
-            Math.cos(z * 11 - x * 3) * 0.07 +
-
-            Math.sin(y * 19 + z * 8) * 0.025;
-
-        positions.setXYZ(
-
-            i,
-
-            x * distortion,
-
-            y * distortion,
-
-            z * distortion
-        );
-
-        const shade =
-
-            0.25 +
-
-            Math.sin(x * 15 + z * 9) * 0.08 +
-
-            Math.cos(y * 12) * 0.05;
-
-        const color = new THREE.Color(
-
-            shade * 1.15,
-
-            shade,
-
-            shade * 0.85
-        );
-
-        colors.push(
-            color.r,
-            color.g,
-            color.b
-        );
-    }
-
-    geometry.setAttribute(
-
-        'color',
-
-        new THREE.Float32BufferAttribute(
-            colors, 3
-        )
-    );
-
-    geometry.computeVertexNormals();
-
-    const material = new THREE.MeshStandardMaterial({
-
-        vertexColors: true,
-
-        roughness: 0.95,
-
-        metalness: 0.15,
-
-        emissive: 0xff4400,
-
-        emissiveIntensity: 0
-    });
-
-    const rock = new THREE.Mesh(
-        geometry,
-        material
-    );
+    const material = rock.material;
 
     group.add(rock);
 

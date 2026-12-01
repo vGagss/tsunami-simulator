@@ -1,4 +1,6 @@
 
+import { createAsteroidPreview } from './asteroidPreview.js';
+
 // ============================================
 // SCIENTIFIC SETTINGS AND RESULTS INTERFACE
 // Build 0.4
@@ -78,6 +80,8 @@ export function createScienceControls(config) {
 
     const fields =
         panel.querySelector('#science-fields');
+
+    createAsteroidPreview(fields, config);
 
     const results =
         panel.querySelector('#science-results');
@@ -213,6 +217,16 @@ export function createScienceControls(config) {
 
     asteroidSection.appendChild(composition);
 
+    composition.value = config.asteroid.composition ?? 'rocky';
+
+    config.asteroid.composition = composition.value;
+
+    composition.addEventListener('change', () => {
+
+        config.asteroid.composition = composition.value;
+    });
+
+
     numberField(
         asteroidSection,
         'Diameter (m)',
@@ -291,6 +305,7 @@ export function createScienceControls(config) {
         input.addEventListener('change', () => {
 
             composition.value = 'custom';
+            config.asteroid.composition = 'custom';
         });
     });
 
