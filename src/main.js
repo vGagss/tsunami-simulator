@@ -554,10 +554,7 @@ const startTime = performance.now();
 let previousTime = startTime;
 
 const simulationAudio = createSimulationAudio(config);
-const graphics = createGraphicsSettings(renderer, hemisphere, sunlight, visible => {
-    config.world.showTrees = visible;
-    world.group.traverse(object => { if (object.userData.isTree) object.visible = visible; });
-});
+const graphics = createGraphicsSettings(renderer, hemisphere, sunlight, scene);
 const livePhysics = createLivePhysics(config, playback, tsunami);
 const liveGraphs = createLiveGraphs(playback, tsunami, config);
 

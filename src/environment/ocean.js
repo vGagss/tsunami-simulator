@@ -17,9 +17,9 @@ export function createOcean(config, terrain) {
 
         config.world.length,
 
-        180,
+        360,
 
-        180
+        360
     );
 
     geometry.rotateX(-Math.PI / 2);

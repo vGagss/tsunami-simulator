@@ -1,3 +1,4 @@
+import { HIROSHIMA_J, hiroshimaEquivalent, entryEnergyLoss } from '../physics/energyEquivalent.js';
 // Read-only scientific inspector. Never modifies the numerical solver.
 import './livePhysics.css';
 
@@ -13,6 +14,8 @@ export function physicsRows(config, entry={}, tsunami={}) {
     add('Spherical volume','V = πD³ / 6','D: diameter (m)',`π × ${f(D)}³ / 6`,volume,'m³');
     add('Initial mass','m₀ = ρₐ V','ρₐ: asteroid density (kg/m³); V: volume (m³)',`${f(a.density)} × ${f(volume)}`,m0,'kg');
     add('Initial kinetic energy','K₀ = ∫ mv dv = ½m₀v₀²','m₀: initial mass (kg); v₀: entry speed (m/s)',`0.5 × ${f(m0)} × ${f(a.velocity)}²`,0.5*m0*a.velocity**2,'J');
+    add('Initial Hiroshima energy equivalent','N₀ = K₀ / Eref','15 kt TNT reference; before atmospheric losses',`${f(0.5*m0*a.velocity**2)} / ${HIROSHIMA_J}`,hiroshimaEquivalent(0.5*m0*a.velocity**2),'equivalents');
+    if(entry.finished && result) add('Atmospheric kinetic energy loss','ΔK = K₀ − Kf','Net kinetic energy decrease; not a measured airburst yield',`${f(result.initialEnergy)} − ${f(result.finalEnergy)}`,entryEnergyLoss(result),'J');
     if (!tsunami.active) {
         const h=state?.altitude??p.entryAltitude, m=state?.mass??m0, v=state?.velocity??a.velocity;
         const rho=p.atmosphereEnabled?p.atmosphereDensity*Math.exp(-Math.max(0,h)/p.scaleHeight):0;
@@ -34,7 +37,7 @@ export function physicsRows(config, entry={}, tsunami={}) {
     if(impact && tsunami.active){
         const m=impact.mass,v=impact.velocity,d=impact.remainingDiameter,E=impact.impactEnergy;
         add('Impact kinetic energy','K = ½mv²','m: remaining mass; v: impact speed',`0.5 × ${f(m)} × ${f(v)}²`,E,'J');
-        add('Hiroshima energy equivalent','N = K / (15 × 4.184 × 10¹²)','Reference yield: 15 kilotons TNT; energy only',`${f(E)} / 6.276e13`,E/6.276e13,'equivalents');
+        add('Hiroshima energy equivalent','N = K / (15 × 4.184 × 10¹²)','Reference yield: 15 kilotons TNT; energy only',`${f(E)} / 6.276e13`,hiroshimaEquivalent(E),'equivalents');
         add('Remaining diameter','D = [6m/(πρₐ)]^(1/3)','m: impact mass; ρₐ: asteroid density',`[6 × ${f(m)} / (π × ${f(a.density)})]^(1/3)`,d,'m');
         add('Estimated crater diameter','Dc = 1.161(ρₐ/2700)^(1/3) D^0.78 v^0.44 g^−0.22 max(0.01,sin θ)^(1/3)','θ: entry angle; empirical SI scaling; target density 2700 kg/m³',`1.161 × (${f(a.density)}/2700)^(1/3) × ${f(d)}^0.78 × ${f(v)}^0.44 × ${f(p.gravity)}^−0.22 × max(0.01,sin ${f(a.entryAngle)}°)^(1/3)`,impact.craterDiameter,'m');
         add('Crater radius','Rc = Dc/2','Dc: crater diameter',`${f(impact.craterDiameter)} / 2`,impact.craterRadius,'m');

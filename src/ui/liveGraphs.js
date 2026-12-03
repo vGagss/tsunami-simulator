@@ -1,3 +1,4 @@
+import { HIROSHIMA_J, hiroshimaEquivalent, entryEnergyLoss } from '../physics/energyEquivalent.js';
 // Read-only charts: sample actual playback states, never advance the solver.
 import Chart from 'chart.js/auto';
 import './liveGraphs.css';
@@ -27,7 +28,7 @@ export function createLiveGraphs(playback, tsunami, config){
         return [header.map(v=>`"${v.replaceAll('"','""')}"`).join(','),...rows.map(r=>[r.time,...r.values].map(v=>Number.isFinite(v)?v:'').join(','))].join('\n');
     }
     function addExport(label,fn){const b=document.createElement('button');b.type='button';b.textContent=label;b.addEventListener('click',fn);exportBar.append(b);return b;}
-    const jsonButton=addExport('Download results (JSON)',()=>download('impact-results.json',JSON.stringify({settings,entryOutcome:run?{reachedSurface:run.reachedSurface,burnedUp:run.burnedUp,impactEnergy:run.impactEnergy,finalMass:run.finalMass,finalVelocity:run.finalVelocity}:null,impact:finalImpact,tsunami:finalStats,hiroshimaEquivalent:finalImpact?finalImpact.impactEnergy/6.276e13:null,entryColumns:entryMetrics.map(([name,unit])=>({name,unit})),waveColumns:waveMetrics.map(([name,unit])=>({name,unit})),entry,wave,limitations:'Educational model; casualty estimates are illustrative. Sampled history may be compacted. Results are a snapshot, not a prediction.'},null,2),'application/json'));
+    const jsonButton=addExport('Download results (JSON)',()=>download('impact-results.json',JSON.stringify({settings,entryOutcome:run?{reachedSurface:run.reachedSurface,burnedUp:run.burnedUp,impactEnergy:run.impactEnergy,finalMass:run.finalMass,finalVelocity:run.finalVelocity}:null,impact:finalImpact,tsunami:finalStats,hiroshimaEquivalent:finalImpact?hiroshimaEquivalent(finalImpact.impactEnergy):null,initialHiroshimaEquivalent:run?hiroshimaEquivalent(run.initialEnergy):null,netAtmosphericKineticLossJ:run?entryEnergyLoss(run):null,netAtmosphericKineticLossEquivalent:run?hiroshimaEquivalent(entryEnergyLoss(run)):null,entryColumns:entryMetrics.map(([name,unit])=>({name,unit})),waveColumns:waveMetrics.map(([name,unit])=>({name,unit})),entry,wave,limitations:'Educational model; casualty estimates are illustrative. Sampled history may be compacted. Results are a snapshot, not a prediction.'},null,2),'application/json'));
     const entryButton=addExport('Entry data (CSV)',()=>download('atmospheric-entry.csv',csv(entryMetrics,entry),'text/csv'));
     const waveButton=addExport('Impact data (CSV)',()=>download('impact-tsunami.csv',csv(waveMetrics,wave),'text/csv'));
     body.append(report,exportBar);

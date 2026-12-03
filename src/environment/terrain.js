@@ -333,8 +333,8 @@ export function createTerrain(config) {
     const geometry = new THREE.PlaneGeometry(
         width,
         length,
-        400,
-        400
+        800,
+        800
     );
 
     geometry.rotateX(-Math.PI / 2);
@@ -418,6 +418,7 @@ export function createTerrain(config) {
             );
         }
 
+        if (height >= 0 && inland < 3) color.lerp(sand, 1-smoothstep(0.5,3,inland));
         // Procedural surface color variation.
 
         const variation =

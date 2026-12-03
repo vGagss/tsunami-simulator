@@ -1,9 +1,9 @@
-// Match the triangular surface of the central (400x400) and streamed (48x48) terrain meshes.
+// Match the triangular surface of the central (800x800) and streamed (96x96) terrain meshes.
 export function roadSurface(config,terrain,x,z){
  const {width,length,centerX=0,centerZ=0}=config.world;
  const ox=centerX-width/2,oz=centerZ-length/2;
  const central=x>=ox&&x<=ox+width&&z>=oz&&z<=oz+length;
- const dx=central?width/400:width/192,dz=central?length/400:length/192;
+ const dx=central?width/800:width/384,dz=central?length/800:length/384;
  const ix=Math.floor((x-ox)/dx),iz=Math.floor((z-oz)/dz);
  const ax=ox+ix*dx,az=oz+iz*dz,u=(x-ax)/dx,v=(z-az)/dz;
  const h=(a,b)=>terrain.renderElevation(a,b);

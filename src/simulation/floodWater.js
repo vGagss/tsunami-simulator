@@ -23,7 +23,7 @@ export function createFloodWater(
     const resolutions = {
         low: 300,
         medium: 500,
-        high: 800
+        high: 1000
     };
 
     const resolution =
@@ -183,6 +183,7 @@ export function createFloodWater(
 
             vec2 cell = floor(p);
             vec2 f = fract(p);
+            f = f*f*(3.0-2.0*f);
 
             vec4 a = readCell(cell);
 

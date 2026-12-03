@@ -1,3 +1,4 @@
+import { HIROSHIMA_J, hiroshimaEquivalent, entryEnergyLoss } from '../physics/energyEquivalent.js';
 
 // ============================================
 // TSUNAMI AND FLOOD CONTROL INTERFACE
@@ -31,7 +32,8 @@ export function createTsunamiControls(
 
         ['depth', 'Impact Ocean Depth'],
         ['impact-energy', 'Asteroid Kinetic Energy at Impact'],
-        ['impact-equivalent', 'Equivalent Number of Hiroshima Bombs'],
+        ['impact-equivalent', 'Hiroshima Equivalents (Surface Impact)'],
+        ['initial-equivalent', 'Hiroshima Equivalents (Before Entry)'],
         ['requested-energy', 'Requested Wave Energy'],
         ['energy', 'Modeled Wave Energy'],
         ['radius', 'Source Radius'],
@@ -410,7 +412,7 @@ export function createTsunamiControls(
 
         // Reference yield: 15 kilotons TNT, with 4.184e12 J per kiloton.
         // Energy equivalence only; this does not imply equivalent damage.
-        const referenceYield = 15 * 4.184e12;
+        const referenceYield = HIROSHIMA_J;
         const formatEquivalent = (energy) => {
             if (!Number.isFinite(energy) || energy < 0) return '--';
             const count = energy / referenceYield;
@@ -419,6 +421,7 @@ export function createTsunamiControls(
                 : count.toLocaleString('en-US', { maximumFractionDigits: 2 });
         };
         setText('impact-equivalent', formatEquivalent(s.impactEnergy));
+        setText('initial-equivalent', formatEquivalent(status.impact?.initialEnergy));
 
         setText(
             'requested-energy',

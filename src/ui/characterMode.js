@@ -92,7 +92,7 @@ export function createCharacterMode({scene,camera,controls,canvas,getWorld,getTs
         const dx=-Math.sin(yaw)*forward+Math.cos(yaw)*side,dz=-Math.cos(yaw)*forward-Math.sin(yaw)*side,len=Math.hypot(dx,dz);
         if(len){const speed=keys.has('ShiftLeft')||keys.has('ShiftRight')?.48:.22;interiors.move(avatar.position,dx/len*speed*dt,dz/len*speed*dt);avatar.rotation.y=Math.atan2(dx,dz);walk+=dt*24;}
         if(!len)interiors.refresh(avatar.position.x,avatar.position.z);
-        if(keys.has('Space')&&jump===0)vy=.12;vy-=dt*.38;jump=Math.max(0,jump+vy*dt);if(!jump)vy=0;
+        if(keys.has('Space')&&jump===0)vy=.12*Math.sqrt(3);vy-=dt*.38;jump=Math.max(0,jump+vy*dt);if(!jump)vy=0;
         avatar.position.y=ground(avatar.position.x,avatar.position.z)+jump;
         for(const l of limbs){l.leg.rotation.x=len?Math.sin(walk)*.65*l.side:0;l.arm.rotation.x=-l.leg.rotation.x;}
         const target=avatar.position.clone().add(new THREE.Vector3(0,.065,0));camera.position.set(target.x+Math.sin(yaw)*Math.cos(pitch)*distance,target.y+Math.sin(pitch)*distance,target.z+Math.cos(yaw)*Math.cos(pitch)*distance);camera.position.y=Math.max(camera.position.y,ground(camera.position.x,camera.position.z)+.015);// Explicit yaw and pitch avoid lookAt singularities at the poles and preserve look direction when ground clearance moves the camera.

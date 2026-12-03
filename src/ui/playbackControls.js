@@ -1,3 +1,4 @@
+import { HIROSHIMA_J, hiroshimaEquivalent, entryEnergyLoss } from '../physics/energyEquivalent.js';
 
 // ============================================
 // ASTEROID SIMULATION CONTROLS AND LIVE HUD
@@ -424,7 +425,7 @@ export function createPlaybackControls(
                         r.impactEnergy.toExponential(4)
                     } J | ${
                         r.impactEnergyMegatons.toFixed(4)
-                    } Mt TNT`
+                    } Mt TNT | ${hiroshimaEquivalent(r.impactEnergy).toLocaleString('en-US',{maximumFractionDigits:2})} Hiroshima equivalents at impact`
                 );
             }
 
@@ -444,7 +445,7 @@ export function createPlaybackControls(
                     `Burnup altitude: ${
                         (r.burnupAltitude / 1000)
                             .toFixed(2)
-                    } km`
+                    } km | Net kinetic energy loss: ${entryEnergyLoss(r).toExponential(3)} J (${hiroshimaEquivalent(entryEnergyLoss(r)).toLocaleString('en-US',{maximumFractionDigits:2})} Hiroshima equivalents; not an airburst yield)`
                 );
             }
 

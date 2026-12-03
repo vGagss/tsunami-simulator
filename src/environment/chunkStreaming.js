@@ -70,7 +70,7 @@ export function createChunkStreaming(config, terrain, ocean) {
         const g = new THREE.Group();
         const x = ox + (ix+.5)*sx, z = oz + (iz+.5)*sz;
         g.userData.center={x,z};
-        const geometry = new THREE.PlaneGeometry(sx,sz,48,48);
+        const geometry = new THREE.PlaneGeometry(sx,sz,96,96);
         geometry.rotateX(-Math.PI/2);
         geometry.translate(x,0,z);
         const p = geometry.attributes.position;
@@ -92,7 +92,7 @@ export function createChunkStreaming(config, terrain, ocean) {
         geometry.computeVertexNormals();
         const mesh=new THREE.Mesh(geometry,material); mesh.receiveShadow=true; g.add(mesh);g.userData.ground=mesh;
         if(hasOcean) {
-            const water=new THREE.PlaneGeometry(sx,sz,24,24);
+            const water=new THREE.PlaneGeometry(sx,sz,48,48);
             water.rotateX(-Math.PI/2); water.translate(x,0,z);
             // Share the original animated ocean material; never dispose it here.
             const waterMesh=new THREE.Mesh(water,ocean.mesh.material);

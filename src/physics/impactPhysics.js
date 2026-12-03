@@ -295,6 +295,7 @@ export function calculateImpact(
         elevation,
 
         impactEnergy: energy,
+        initialEnergy: impactResult.initialEnergy,
 
         mass,
         velocity,
