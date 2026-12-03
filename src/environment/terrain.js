@@ -470,18 +470,30 @@ export function createTerrain(config) {
         craters.push(c);
         const colors = geometry.attributes.color;
         const exposed = new THREE.Color(0x80664d);
-        for (let i = 0; i < positions.count; i++) {
-            const x = positions.getX(i), z = positions.getZ(i);
-            const q = Math.hypot(x-c.x,z-c.z)/c.radius;
-            if (q > 1.25) continue;
-            positions.setY(i, renderElevation(x,z));
-            if (q < 1) { const a=craterInfluence(x,z); colors.setXYZ(i, THREE.MathUtils.lerp(colors.getX(i),exposed.r,a), THREE.MathUtils.lerp(colors.getY(i),exposed.g,a), THREE.MathUtils.lerp(colors.getZ(i),exposed.b,a)); }
+        // Only visit grid vertices inside the crater's bounding rectangle.
+        const n=800, dx=width/n, dz=length/n;
+        const x0=centerX-width/2, z0=centerZ-length/2, r=c.radius*1.25;
+        const loX=Math.max(0,Math.floor((c.x-r-x0)/dx)), hiX=Math.min(n,Math.ceil((c.x+r-x0)/dx));
+        const loZ=Math.max(0,Math.floor((c.z-r-z0)/dz)), hiZ=Math.min(n,Math.ceil((c.z+r-z0)/dz));
+        if(loX>hiX||loZ>hiZ)return;
+        for(let row=loZ;row<=hiZ;row++)for(let col=loX;col<=hiX;col++){
+            const i=row*(n+1)+col;
+            const x=positions.getX(i),z=positions.getZ(i);
+            const q=Math.hypot(x-c.x,z-c.z)/c.radius;
+            if(q>1.25)continue;
+            positions.setY(i,renderElevation(x,z));
+            if(q<1){const a=craterInfluence(x,z);colors.setXYZ(i,THREE.MathUtils.lerp(colors.getX(i),exposed.r,a),THREE.MathUtils.lerp(colors.getY(i),exposed.g,a),THREE.MathUtils.lerp(colors.getZ(i),exposed.b,a));}
         }
-        positions.needsUpdate = true;
-        colors.needsUpdate = true;
-        geometry.computeVertexNormals();
-        geometry.computeBoundingSphere();
-        geometry.computeBoundingBox();
+        // Recalculate local normals, including one neighboring row for continuity.
+        const normals=geometry.attributes.normal;
+        for(let row=Math.max(0,loZ-1);row<=Math.min(n,hiZ+1);row++)for(let col=Math.max(0,loX-1);col<=Math.min(n,hiX+1);col++){
+            const i=row*(n+1)+col, l=row*(n+1)+Math.max(0,col-1), rr=row*(n+1)+Math.min(n,col+1), u=Math.max(0,row-1)*(n+1)+col,d=Math.min(n,row+1)*(n+1)+col;
+            const nx=-(positions.getY(rr)-positions.getY(l))/Math.max(dx,positions.getX(rr)-positions.getX(l));
+            const nz=-(positions.getY(d)-positions.getY(u))/Math.max(dz,positions.getZ(d)-positions.getZ(u));
+            const len=Math.hypot(nx,1,nz);normals.setXYZ(i,nx/len,1/len,nz/len);
+        }
+        positions.needsUpdate=true;colors.needsUpdate=true;normals.needsUpdate=true;
+        geometry.computeBoundingBox();geometry.computeBoundingSphere();
     }
 
     return {

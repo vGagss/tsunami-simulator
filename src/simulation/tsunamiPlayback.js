@@ -28,6 +28,7 @@ export function createTsunamiPlayback(
 
     const effects = createImpactEffects(scene);
     let solver = null;
+    let preparation = null;
     let water = null;
 
     let impact = null;
@@ -80,7 +81,7 @@ export function createTsunamiPlayback(
     // START UNIVERSAL IMPACT
     // ========================================
 
-    function start(impactResult) {
+    function start(impactResult, keepCamera = false) {
 
         stop();
 
@@ -105,20 +106,31 @@ export function createTsunamiPlayback(
             return false;
         }
 
+        simulationWorld = world;
+        previousOceanVisibility = world.ocean.mesh.visible;
+        active = true;
+        paused = false;
+        preparation = prepareImpact(world, impactResult, keepCamera);
+        return true;
+    }
+
+    // Spread expensive initialization across rendered frames. Physics time stays at zero until ready.
+    function* prepareImpact(world, impactResult, keepCamera) {
         // Apply damage before constructing the water solver.
         const previouslyDestroyed = new Set(world.buildings.buildingData.filter(b => b.destroyed));
         world.terrain.applyCrater(impact);
+        yield;
         world.streaming.applyCrater(impact);
+        yield;
         impact.destroyedBuildings = world.buildings.applyCrater(impact);
         impact.entityDamage=world.living.damage(impact);
         impact.destroyedBuildings += impact.entityDamage["house destroyed"] ?? 0;
         effects.start(impact, world, world.buildings.buildingData.filter(b => b.destroyed && !previouslyDestroyed.has(b)));
         simulationWorld = world;
         lastDamageScan = -Infinity;
+        yield;
         refreshDamage();
-
-        previousOceanVisibility =
-            world.ocean.mesh.visible;
+        yield;
 
         // Inland impacts remain active even
         // when they do not generate tsunamis.
@@ -131,7 +143,7 @@ export function createTsunamiPlayback(
             active = true;
             paused = false;
 
-            impactView();
+            if (!keepCamera) impactView();
 
             return true;
         }
@@ -194,6 +206,7 @@ export function createTsunamiPlayback(
         // Even without wave energy, gravity can move existing water
         // into an excavated coastal crater. Keep the solver running.
 
+        yield;
         rebuildWater();
 
         world.ocean.mesh.visible = false;
@@ -206,7 +219,7 @@ export function createTsunamiPlayback(
         accumulator = 0;
         visualTime = 0;
 
-        impactView();
+        if (!keepCamera) impactView();
 
         return true;
     }
@@ -226,7 +239,13 @@ export function createTsunamiPlayback(
     }
     function update(realDt) {
 
-        if (!active || paused) return;
+        if (!active) return;
+        if (preparation) {
+            if (preparation.next().done) preparation = null;
+            effects.update(realDt);
+            return;
+        }
+        if (paused) return;
 
         effects.update(realDt);
         visualTime += realDt;
@@ -242,7 +261,7 @@ export function createTsunamiPlayback(
             Math.max(solver.dt, playbackSpeed * 0.5));
         // Higher playback speeds may spend more CPU time on physics.
         const stepLimit = Math.min(128, Math.max(8, Math.ceil(playbackSpeed / 3)));
-        const budgetMs = Math.min(100, 18 + playbackSpeed * 0.14);
+        const budgetMs = Math.min(12, 5 + playbackSpeed * 0.04);
 
         const frameStart = performance.now();
 
@@ -459,7 +478,7 @@ export function createTsunamiPlayback(
 
         quality = value;
 
-        if (active && solver) {
+        if (active && solver && !preparation) {
 
             rebuildWater();
         }
@@ -470,6 +489,7 @@ export function createTsunamiPlayback(
     // ========================================
 
     function stop() {
+        preparation = null;
         effects.clear();
 
         if (water) {

@@ -559,6 +559,10 @@ const livePhysics = createLivePhysics(config, playback, tsunami);
 const liveGraphs = createLiveGraphs(playback, tsunami, config);
 
 const characterMode = createCharacterMode({scene,camera,controls,canvas:renderer.domElement,getWorld:()=>world,getTsunami:()=>tsunami,getEntry:()=>playback});
+document.getElementById('explore-character').addEventListener('click',()=>{
+    document.getElementById('start-button').click();
+    characterMode.open();
+});
 
 const underwaterEffect = createUnderwaterEffect(renderer.domElement);
 
@@ -696,7 +700,7 @@ function animate() {
 
             impactHandled = true;
 
-            const started = tsunami.start(status.result);
+            const started = tsunami.start(status.result, characterMode.active);
 
             if (started) {
                 // Release the entry camera and asteroid, but keep the flash.

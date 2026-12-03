@@ -75,7 +75,7 @@ export function createCharacterMode({scene,camera,controls,canvas,getWorld,getTs
     canvas.addEventListener('pointerdown',e=>{if(active&&!dead&&e.pointerType==='touch'&&lookTouch===null){lookTouch={id:e.pointerId,x:e.clientX,y:e.clientY};canvas.setPointerCapture(e.pointerId);}});
     canvas.addEventListener('pointermove',e=>{if(!active||dead||lookTouch?.id!==e.pointerId)return;yaw-=(e.clientX-lookTouch.x)*.006;pitch=THREE.MathUtils.clamp(pitch+(e.clientY-lookTouch.y)*.006,-Math.PI/2,Math.PI/2);lookTouch.x=e.clientX;lookTouch.y=e.clientY;});
     for(const event of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(event,e=>{if(lookTouch?.id===e.pointerId)lookTouch=null;});
-    function update(dt,visible,mapOpen){panel.hidden=!visible;if(!visible||mapOpen||worldRef&&worldRef!==getWorld()){exit();}touchPad.hidden=!active||dead;if(!active){if(visible&&panel.querySelector('details').open)refresh();return;}
+    function update(dt,visible,mapOpen){panel.hidden=!visible;if(!visible||worldRef&&worldRef!==getWorld()){exit();}touchPad.hidden=!active||dead||mapOpen;if(mapOpen){keys.clear();compass.hide();return;}if(!active){if(visible&&panel.querySelector('details').open)refresh();return;}
         controls.enabled=false;
         if(dead)return;
         // Evaluate each impact once, before movement can escape the impact radius.
@@ -110,5 +110,5 @@ export function createCharacterMode({scene,camera,controls,canvas,getWorld,getTs
         if(depth>=headHeight){perish('You did not survive the flooding.','Your character was completely submerged. Water depth: '+depth.toFixed(1)+' m.');return;}
         status.textContent=`${avatar.position.x.toFixed(2)}, ${avatar.position.z.toFixed(2)} km · ${water?`Water depth ${water.depth.toFixed(1)} m`:'Exploring'} · ${document.pointerLockElement===canvas?'Mouse locked':'Click world to look'}`;
     }
-    return {update,exit,get active(){return active;}};
+    return {update,exit,open(){panel.hidden=false;panel.querySelector("details").open=true;refresh();},get active(){return active;}};
 }
