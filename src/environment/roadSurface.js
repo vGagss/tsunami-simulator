@@ -16,5 +16,5 @@ export function appendRoadStrip(out,config,terrain,a,b,offset,width,lift){
  const dx=b.x-a.x,dz=b.z-a.z,len=Math.hypot(dx,dz);if(!len)return;
  const nx=-dz/len,nz=dx/len,rows=Math.max(1,Math.ceil(len/.12)),cols=Math.max(1,Math.ceil(width/.12));
  const vertex=(t,s)=>{const x=a.x+dx*t+nx*(offset+(s-.5)*width),z=a.z+dz*t+nz*(offset+(s-.5)*width);return [x,roadSurface(config,terrain,x,z)+lift,z];};
- for(let i=0;i<rows;i++)for(let j=0;j<cols;j++){const v=[vertex(i/rows,j/cols),vertex(i/rows,(j+1)/cols),vertex((i+1)/rows,j/cols),vertex((i+1)/rows,(j+1)/cols)];for(const k of [0,2,1,1,2,3])out.push(...v[k]);}
+ for(let i=0;i<rows;i++)for(let j=0;j<cols;j++){const v=[vertex(i/rows,j/cols),vertex(i/rows,(j+1)/cols),vertex((i+1)/rows,j/cols),vertex((i+1)/rows,(j+1)/cols)];for(const k of [0,1,2,1,3,2])out.push(...v[k]);}
 }

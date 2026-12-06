@@ -313,14 +313,8 @@ let impactHandled = false;
 
 // Rebuild the finite numerical region around a distant selected impact.
 function ensureImpactRegion() {
-    const x=config.impactLocation.x,z=config.impactLocation.z;
-    if(Math.abs(x-(config.world.centerX??0))<config.world.width/4 && Math.abs(z-(config.world.centerZ??0))<config.world.length/4)return;
-    tsunami.stop();
-    scene.remove(world.group); world.dispose();
-    config.world.centerX=x; config.world.centerZ=z;
-    world=createWorld(config); scene.add(world.group);
-    controls.target.set(x,0,z); camera.position.set(x-25,18,z+25); controls.update();
-    impactMap.select(x,z); updateWorldInfo();
+    // Keep the original world fixed; clamp impact selection to its boundaries.
+    impactMap.select(config.impactLocation.x, config.impactLocation.z);
 }
 
 function regenerateWorld(seed) {
@@ -574,9 +568,10 @@ function animate() {
 
     const time = (now - startTime) / 1000;
 
+    const wallDt = Math.max(0, (now - previousTime) / 1000);
     const dt = Math.min(
 
-        (now - previousTime) / 1000,
+        wallDt,
 
         0.1
     );
@@ -655,7 +650,7 @@ function animate() {
 
     else if (tsunamiStatus.active) {
 
-        tsunami.update(dt);
+        tsunami.update(Math.min(wallDt, 0.5));
 
         // Continue the decorative flash without moving the entry camera.
         playback.updateImpactEffect(dt);

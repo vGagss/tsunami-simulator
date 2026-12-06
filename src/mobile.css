@@ -9,3 +9,15 @@
 @media(min-width:801px) and (pointer:fine){.mobile-dock{display:none!important}}
 
 .mobile-dock[hidden]{display:none!important}
+
+/* Shared layout: dock, simulation toolbar(s), then a single scrollable panel. */
+body .mobile-dock:not([hidden]){display:flex!important;position:fixed;bottom:0;left:0;right:0;gap:6px;overflow-x:auto;padding:6px 8px;background:#101b29ed;z-index:1200;box-sizing:border-box}
+body .mobile-dock button{flex:0 0 auto;padding:8px 12px;min-height:36px;font-size:13px}
+body .mobile-dock button[hidden]{display:none!important}
+body .mobile-dock button[aria-pressed=true]{background:#376383}
+body #entry-toolbar:not(.hidden),body #tsunami-toolbar:not(.hidden){position:fixed!important;left:8px!important;right:8px!important;bottom:var(--bar-bottom,48px)!important;top:auto!important;transform:none!important;width:auto!important;max-width:none!important;box-sizing:border-box;display:flex;flex-wrap:nowrap!important;overflow-x:auto;max-height:28dvh;z-index:1100;justify-content:flex-start!important}
+body #entry-toolbar>* ,body #tsunami-toolbar>*{flex-shrink:0}
+body .managed-panel:not(.mobile-collapsed):not(.hidden):not([hidden]){position:fixed!important;left:8px!important;right:auto!important;top:auto!important;bottom:var(--panel-bottom,56px)!important;transform:none!important;width:min(440px,calc(100vw - 16px))!important;max-width:none!important;max-height:max(0px,calc(100dvh - var(--panel-bottom,56px) - 12px))!important;box-sizing:border-box;overflow:auto!important;z-index:1150!important}
+body .mobile-collapsed{display:none!important}
+body .character-touch:not([hidden]){bottom:var(--panel-bottom,56px);left:auto;right:8px}
+@media(max-width:800px){body .managed-panel:not(.mobile-collapsed):not(.hidden):not([hidden]){width:calc(100vw - 16px)!important}body .managed-panel:not(.mobile-collapsed):not(.hidden):not([hidden]) ~ .character-touch{visibility:hidden}}

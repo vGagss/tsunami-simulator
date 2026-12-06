@@ -18,6 +18,8 @@ import { createBuildings } from './buildings.js';
 
 export function createWorld(config) {
 
+    // Enforce the original map before creating any world geometry.
+    Object.assign(config.world, {width:400, length:400, centerX:0, centerZ:0});
     const group = new THREE.Group();
 
     const terrain = createTerrain(config);

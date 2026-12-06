@@ -49,6 +49,8 @@ export function createTsunamiPlayback(
     let previousOceanVisibility = true;
 
     let effectiveSpeed = 0;
+    let lastWaterUpload = 0;
+    let waterDirty = false;
 
     // ========================================
     // CREATE WATER RENDERER
@@ -182,17 +184,16 @@ export function createTsunamiPlayback(
                 impact.waterFraction
         };
 
-        // Double the domain in each direction without changing the exploration camera.
-        // Keep domain edges aligned with streamed chunk edges. Expand for large sources,
-        // with an explicit numerical budget rather than clipping the asteroid size.
-        const sourceKm=impact.disturbanceRadius/1000;
-        const required=2*(4*sourceKm+Math.max(Math.abs(impact.waveSourceX-(config.world.centerX??0)),Math.abs(impact.waveSourceZ-(config.world.centerZ??0))));
-        const step=config.world.width/2;
-        const span=Math.min(3200,Math.max(config.world.width*2,Math.ceil(required/step)*step));
-        waveConfig.world.width=span;
-        waveConfig.world.length=span;
-        impact.domainLimited=required>span;
-        impact.domainSpan=span;
+        // Fixed original world: never expand the numerical or rendered water domain.
+        const span = 400;
+        const sourceKm = impact.disturbanceRadius / 1000;
+        const required = 2 * (4 * sourceKm + Math.max(Math.abs(impact.waveSourceX), Math.abs(impact.waveSourceZ)));
+        waveConfig.world.width = span;
+        waveConfig.world.length = span;
+        waveConfig.world.centerX = 0;
+        waveConfig.world.centerZ = 0;
+        impact.domainLimited = required > span;
+        impact.domainSpan = span;
         waveConfig.world.solverCells = 601;
         solver = createTsunamiSolver(
 
@@ -258,10 +259,10 @@ export function createTsunamiPlayback(
         // Accumulate requested simulated seconds, not rendered frames.
         // Bound backlog to avoid minutes of catch-up after a slow frame.
         accumulator = Math.min(accumulator + realDt * playbackSpeed,
-            Math.max(solver.dt, playbackSpeed * 0.5));
+            Math.max(solver.dt * 2, playbackSpeed * 2));
         // Higher playback speeds may spend more CPU time on physics.
-        const stepLimit = Math.min(128, Math.max(8, Math.ceil(playbackSpeed / 3)));
-        const budgetMs = Math.min(12, 5 + playbackSpeed * 0.04);
+        const stepLimit = Math.min(512, Math.max(8, Math.ceil(playbackSpeed * 2)));
+        const budgetMs = Math.min(32, 5 + playbackSpeed * 0.045);
 
         const frameStart = performance.now();
 
@@ -295,13 +296,20 @@ export function createTsunamiPlayback(
 
         if (steps > 0) {
 
-            water.updateData();
+            waterDirty = true;
             // Do not extrapolate boundary water into unmodeled regions.
             const sample=(x,z)=>Math.abs(x*1000-solver.centerX)<=solver.width/2 && Math.abs(z*1000-solver.centerZ)<=solver.length/2 ? solver.sampleWater(x*1000,z*1000):null;
             if(performance.now()-lastDamageScan>=500){
                 lastDamageScan=performance.now();
                 refreshDamage(sample);
             }
+        }
+
+        // Coalesce expensive mesh uploads while preserving every physics step.
+        if (waterDirty && performance.now() - lastWaterUpload >= 50) {
+            water.updateData();
+            lastWaterUpload = performance.now();
+            waterDirty = false;
         }
 
         const measuredSpeed =

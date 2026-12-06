@@ -21,9 +21,9 @@ export function createFloodWater(
     // ========================================
 
     const resolutions = {
-        low: 300,
-        medium: 500,
-        high: 1000
+        low: 160,
+        medium: 320,
+        high: 640
     };
 
     const resolution =

@@ -556,7 +556,7 @@ sprite.scale.set(12, 3, 1);
     // Keep a permanent low rubble model for every destroyed structure.
     const rubble = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(0.5), new THREE.MeshStandardMaterial({color:0x81776c, flatShading:true}), buildingData.length * 3);
     rubble.count = 0;
-    rubble.frustumCulled = false;
+    rubble.frustumCulled = true;
     group.add(rubble);
     function destroyBuilding(b, i) {
         if (b.destroyed) return false;
@@ -575,6 +575,7 @@ sprite.scale.set(12, 3, 1);
         }
         mesh.instanceMatrix.needsUpdate=true;
         rubble.instanceMatrix.needsUpdate=true;
+        rubble.boundingSphere=null;
         return true;
     }
     function applyCrater(impact) {

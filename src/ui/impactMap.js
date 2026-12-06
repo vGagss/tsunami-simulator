@@ -105,6 +105,11 @@ export function createImpactMap(
     const savedTarget = new THREE.Vector3();
 
     function select(x, z) {
+        // Reject non-finite coordinates and keep impacts inside the fixed map.
+        if (!Number.isFinite(x) || !Number.isFinite(z)) return;
+        const cx=config.world.centerX??0, cz=config.world.centerZ??0;
+        x=THREE.MathUtils.clamp(x,cx-config.world.width/2,cx+config.world.width/2);
+        z=THREE.MathUtils.clamp(z,cz-config.world.length/2,cz+config.world.length/2);
 
         const world = getWorld();
 

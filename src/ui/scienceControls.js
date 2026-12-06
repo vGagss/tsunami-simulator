@@ -204,6 +204,9 @@ export function createScienceControls(config) {
     // ========================================
 
     const asteroidSection = section('Asteroid Properties');
+    const warning = document.createElement('p');
+    warning.textContent = 'Extended experimental ranges: extreme inputs are hypothetical; the Newtonian entry and shallow-water models are not validated for these scenarios.';
+    asteroidSection.appendChild(warning);
 
     const composition = document.createElement('select');
 
@@ -232,7 +235,7 @@ export function createScienceControls(config) {
         'Diameter (m)',
         config.asteroid,
         'diameter',
-        0.1, 1000000, 0.1
+        0.01, 10000000, 0.01
     );
 
     numberField(
@@ -240,7 +243,7 @@ export function createScienceControls(config) {
         'Entry velocity (km/s)',
         config.asteroid,
         'velocity',
-        1, 72, 0.1, 1000
+        0.1, 3000, 0.1, 1000
     );
 
     numberField(
@@ -248,7 +251,7 @@ export function createScienceControls(config) {
         'Entry angle (degrees)',
         config.asteroid,
         'entryAngle',
-        5, 90, 1
+        0.1, 90, 0.1
     );
 
     const densityInput = numberField(
@@ -256,7 +259,7 @@ export function createScienceControls(config) {
         'Density (kg/m³)',
         config.asteroid,
         'density',
-        100, 20000, 100
+        10, 100000, 10
     );
 
     const strengthInput = numberField(
@@ -264,7 +267,7 @@ export function createScienceControls(config) {
         'Material strength (Pa)',
         config.asteroid,
         'materialStrength',
-        1000, 1000000000, 1000
+        1, 1000000000000, 1
     );
 
     const ablationInput = numberField(
@@ -272,7 +275,7 @@ export function createScienceControls(config) {
         'Ablation energy (J/kg)',
         config.asteroid,
         'ablationEnergy',
-        100000, 100000000, 100000
+        1000, 10000000000, 1000
     );
 
     composition.addEventListener('change', () => {
@@ -314,7 +317,7 @@ export function createScienceControls(config) {
         'Drag coefficient',
         config.asteroid,
         'dragCoefficient',
-        0, 3, 0.01
+        0, 10, 0.01
     );
 
     numberField(
@@ -352,7 +355,7 @@ export function createScienceControls(config) {
         'Surface gravity (m/s²)',
         config.planet,
         'gravity',
-        0.1, 30, 0.01
+        0.01, 100, 0.01
     );
 
     numberField(
@@ -360,7 +363,7 @@ export function createScienceControls(config) {
         'Planet radius (km)',
         config.planet,
         'radius',
-        1000, 100000, 1, 1000
+        100, 1000000, 1, 1000
     );
 
     numberField(
@@ -368,7 +371,7 @@ export function createScienceControls(config) {
         'Atmospheric density (kg/m³)',
         config.planet,
         'atmosphereDensity',
-        0, 10, 0.001
+        0, 100, 0.001
     );
 
     numberField(
@@ -376,7 +379,7 @@ export function createScienceControls(config) {
         'Scale height (km)',
         config.planet,
         'scaleHeight',
-        1, 100, 0.1, 1000
+        0.1, 1000, 0.1, 1000
     );
 
     numberField(
@@ -384,7 +387,7 @@ export function createScienceControls(config) {
         'Entry altitude (km)',
         config.planet,
         'entryAltitude',
-        20, 500, 1, 1000
+        1, 10000, 1, 1000
     );
 
     toggle(
@@ -405,7 +408,7 @@ export function createScienceControls(config) {
         'Ocean depth (m)',
         config.ocean,
         'depth',
-        100, 11000, 10
+        1, 100000, 1
     );
 
     numberField(
@@ -413,7 +416,7 @@ export function createScienceControls(config) {
         'Water density (kg/m³)',
         config.ocean,
         'density',
-        500, 1500, 1
+        100, 10000, 1
     );
 
     numberField(

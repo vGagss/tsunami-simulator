@@ -91,6 +91,9 @@ export function createCharacterMode({scene,camera,controls,canvas,getWorld,getTs
         const forward=Number(keys.has('ArrowUp')||keys.has('KeyW'))-Number(keys.has('ArrowDown')||keys.has('KeyS'));const side=Number(keys.has('ArrowRight')||keys.has('KeyD'))-Number(keys.has('ArrowLeft')||keys.has('KeyA'));
         const dx=-Math.sin(yaw)*forward+Math.cos(yaw)*side,dz=-Math.cos(yaw)*forward-Math.sin(yaw)*side,len=Math.hypot(dx,dz);
         if(len){const speed=keys.has('ShiftLeft')||keys.has('ShiftRight')?.48:.22;interiors.move(avatar.position,dx/len*speed*dt,dz/len*speed*dt);avatar.rotation.y=Math.atan2(dx,dz);walk+=dt*24;}
+        // Keep the playable character inside the original map.
+        avatar.position.x=THREE.MathUtils.clamp(avatar.position.x,-199.95,199.95);
+        avatar.position.z=THREE.MathUtils.clamp(avatar.position.z,-199.95,199.95);
         if(!len)interiors.refresh(avatar.position.x,avatar.position.z);
         if(keys.has('Space')&&jump===0)vy=.12*Math.sqrt(3);vy-=dt*.38;jump=Math.max(0,jump+vy*dt);if(!jump)vy=0;
         avatar.position.y=ground(avatar.position.x,avatar.position.z)+jump;
